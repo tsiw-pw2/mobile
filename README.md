@@ -1,0 +1,107 @@
+# Mariva Mobile
+
+Aplicação móvel (React Native + Expo) da **Mariva**, a plataforma de campanhas de limpeza de praias.
+Consome a API REST que está em [`../api`](../api) (cópia de [tsiw-pw2/api](https://github.com/tsiw-pw2/api)) e leva
+para o telemóvel as funcionalidades principais do frontend ([tsiw-pw2/web](https://github.com/tsiw-pw2/web)).
+
+Projeto de Computação Móvel e Ubíqua — TSIW / ESMAD 2026/27.
+
+## Funcionalidades
+
+| Área | O que faz | Perfil |
+| ---- | --------- | ------ |
+| Autenticação | Login, registo (com data de nascimento), sessão persistente em armazenamento seguro, logout | Todos |
+| Mapa | Mapa com as praias que têm campanhas ativas (`GET /campaigns/public-map`) | Todos |
+| Campanhas | Lista com pesquisa, filtro por estado, "As minhas" e scroll infinito | Todos |
+| Detalhe da campanha | Datas, ponto de encontro, organizador, métricas, praias, resíduos por tipo | Todos |
+| Inscrição | Inscrever-se e cancelar inscrição (idade mínima de 16 anos) | Voluntário |
+| Recolhas | Registar recolhas de resíduos (praia, resíduo, quantidade, peso) e ver o histórico | Inscrito confirmado, organizador, admin |
+| Comentários | Comentar campanhas concluídas; ocultar/mostrar comentários | Todos / organizador |
+| Gestão de inscrições | Confirmar, recusar e marcar presença dos voluntários | Organizador, admin |
+| Gestão de campanhas | Criar campanha, mudar estado, eliminar | Organizador, admin |
+| Praias | Lista com pesquisa; abrir a praia na app de mapas | Todos |
+| Painel | Métricas globais, próxima campanha, tendência mensal, top praias | Organizador, admin |
+| Perfil | Ver e editar dados, alterar palavra-passe | Todos |
+
+## Tecnologias
+
+- Expo SDK 58, React Native 0.88, TypeScript
+- Expo Router (navegação por ficheiros em `src/app/`)
+- `expo-secure-store` para guardar o JWT
+- `react-native-maps` para o mapa
+
+## Estrutura
+
+```
+src/
+  app/                 ecrãs (Expo Router)
+    (tabs)/            separadores: Mapa, Campanhas, Praias, Painel, Perfil
+    campaign/          detalhe, nova campanha, registo de recolha
+    profile/           editar perfil, alterar palavra-passe
+    login.tsx, register.tsx
+  api/                 cliente HTTP, tipos e chamadas à API
+  components/          componentes de interface reutilizáveis
+  context/             sessão do utilizador (AuthContext)
+  lib/                 configuração, tema e regras de domínio
+```
+
+## Como correr
+
+### 1. API
+
+Na pasta [`../api`](../api), seguir o [README da API](../api/README.md): MySQL, `pnpm install --no-frozen-lockfile`,
+`.env`, `pnpm run dev` e `pnpm run db:seed` para ter dados de demonstração.
+
+Por defeito a API escuta apenas em `127.0.0.1`. **Para testar num telemóvel físico**, acrescentar ao
+`api/.env`:
+
+```
+HOST=0.0.0.0
+```
+
+(O `app.js` da API já lê esta variável; não é preciso alterar código.)
+
+### 2. App
+
+```bash
+npm install
+cp .env.example .env
+npx expo start
+```
+
+Configurar `EXPO_PUBLIC_API_URL` no `.env` consoante onde a app corre:
+
+| Onde | `EXPO_PUBLIC_API_URL` |
+| ---- | --------------------- |
+| Emulador Android | vazio (usa `http://10.0.2.2:3000`) |
+| Simulador iOS | vazio (usa `http://127.0.0.1:3000`) |
+| Telemóvel com Expo Go | `http://<IP-do-computador>:3000`, ex. `http://192.168.1.20:3000` |
+
+O endereço em uso aparece no fundo do ecrã **Perfil**.
+
+Depois, no terminal do Expo: `a` (Android), `i` (iOS) ou ler o QR code com a app Expo Go.
+
+### Contas de demonstração (após o seed da API)
+
+Palavra-passe: `Demo2026!`
+
+| Email | Perfil |
+| ----- | ------ |
+| `admin@demo.pt` | Administrador |
+| `organizador@demo.pt` | Organizador |
+| `voluntario2@demo.pt` | Voluntário (pode inscrever-se na campanha de Espinho) |
+
+## Comandos úteis
+
+| Comando | Descrição |
+| ------- | --------- |
+| `npx expo start` | Servidor de desenvolvimento |
+| `npm run typecheck` | Verificação de tipos TypeScript |
+| `npx expo-doctor` | Diagnóstico de dependências |
+
+## Notas
+
+- O JWT fica no `SecureStore`. Quando expira, a app tenta renová-lo com `PATCH /sessions/current`
+  (cookie de refresh gerido pelo sistema); se falhar, volta ao ecrã de login.
+- As funcionalidades de backoffice do administrador (gestão de utilizadores e de categorias de resíduos)
+  ficaram de fora da app móvel; continuam disponíveis no frontend web.

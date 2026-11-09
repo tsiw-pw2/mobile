@@ -1,0 +1,204 @@
+import { api, query, setToken, unwrap, unwrapList } from './client';
+import type {
+  Beach,
+  CampaignDetails,
+  CampaignListItem,
+  CampaignStatusKey,
+  Comment,
+  DashboardOverview,
+  MapPin,
+  Profile,
+  Registration,
+  WasteCollection,
+  WasteItem,
+} from './types';
+
+// --- Sessões e conta ---
+
+export async function login(email: string, password: string): Promise<void> {
+  const body = await api<{ token?: string }>('/sessions', {
+    method: 'POST',
+    body: { email: email.trim(), password },
+    auth: false,
+  });
+  if (!body?.token) throw new Error('Resposta de sessão inválida.');
+  await setToken(body.token);
+}
+
+export async function register(name: string, email: string, password: string, birthDate: string): Promise<void> {
+  const body = await api<{ token?: string; session?: { token?: string } }>('/users', {
+    method: 'POST',
+    body: { name: name.trim(), email: email.trim(), password, birthDate },
+    auth: false,
+  });
+  const token = body?.session?.token ?? body?.token;
+  if (!token) throw new Error('Conta criada, mas não foi possível iniciar sessão.');
+  await setToken(token);
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await api('/sessions/current', { method: 'DELETE', auth: false });
+  } finally {
+    await setToken(null);
+  }
+}
+
+export async function getProfile(): Promise<Profile> {
+  return unwrap<Profile>(await api('/users/me'));
+}
+
+export async function updateProfile(payload: {
+  name: string;
+  email: string;
+  phone: string;
+  birthDate: string;
+}): Promise<Profile> {
+  return unwrap<Profile>(await api('/users/me', { method: 'PATCH', body: payload }));
+}
+
+// A API renova a sessão ao mudar a palavra-passe e devolve um novo JWT.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const body = await api<{ token?: string }>('/users/me/password', {
+    method: 'PATCH',
+    body: { currentPassword, newPassword },
+  });
+  if (body?.token) await setToken(body.token);
+}
+
+// --- Campanhas ---
+
+export type CampaignScope = 'all' | 'mine' | 'organizing' | 'participating';
+
+export async function listCampaigns(params: {
+  page: number;
+  pageSize?: number;
+  q?: string;
+  status?: CampaignStatusKey[];
+  scope?: CampaignScope;
+}) {
+  const body = await api(
+    `/campaigns${query({
+      page: params.page,
+      pageSize: params.pageSize ?? 10,
+      q: params.q,
+      status: params.status,
+      scope: params.scope && params.scope !== 'all' ? params.scope : undefined,
+    })}`,
+  );
+  return unwrapList<CampaignListItem>(body);
+}
+
+export async function getCampaign(id: string): Promise<CampaignDetails> {
+  return unwrap<CampaignDetails>(await api(`/campaigns/${id}`));
+}
+
+export async function createCampaign(draft: {
+  title: string;
+  meetingTime: string;
+  startDate: string;
+  endDate: string;
+  status: CampaignStatusKey;
+  information: string;
+  district: string;
+  beachIds: string[];
+}): Promise<CampaignListItem> {
+  return unwrap<CampaignListItem>(await api('/campaigns', { method: 'POST', body: draft }));
+}
+
+// O PATCH da API exige o corpo completo da campanha; reenviamos os dados atuais com o novo estado.
+export async function updateCampaignStatus(campaign: CampaignDetails, status: CampaignStatusKey): Promise<void> {
+  await api(`/campaigns/${campaign.id}`, {
+    method: 'PATCH',
+    body: {
+      title: campaign.title,
+      meetingTime: (campaign.meetingTime ?? '09:00').slice(0, 5),
+      startDate: campaign.startDate,
+      endDate: campaign.endDate,
+      status,
+      information: campaign.description ?? campaign.meetingLocation ?? '',
+    },
+  });
+}
+
+export async function deleteCampaign(id: string): Promise<void> {
+  await api(`/campaigns/${id}`, { method: 'DELETE' });
+}
+
+export async function getPublicMap(): Promise<MapPin[]> {
+  const body = await api<{ items?: MapPin[] }>('/campaigns/public-map', { auth: false });
+  return body?.items ?? [];
+}
+
+// --- Inscrições ---
+
+export async function enroll(campaignId: string): Promise<Registration> {
+  return unwrap<Registration>(await api(`/campaigns/${campaignId}/registrations`, { method: 'POST' }));
+}
+
+export async function listRegistrations(campaignId: string, page = 1) {
+  return unwrapList<Registration>(
+    await api(`/campaigns/${campaignId}/registrations${query({ page, pageSize: 50 })}`),
+  );
+}
+
+export async function patchRegistration(
+  campaignId: string,
+  registrationId: string,
+  body: { status?: number; attendance?: boolean | null },
+): Promise<Registration> {
+  return unwrap<Registration>(
+    await api(`/campaigns/${campaignId}/registrations/${registrationId}`, { method: 'PATCH', body }),
+  );
+}
+
+// --- Comentários ---
+
+export async function listComments(campaignId: string, page = 1) {
+  return unwrapList<Comment>(await api(`/campaigns/${campaignId}/comments${query({ page, pageSize: 50 })}`));
+}
+
+export async function postComment(campaignId: string, body: string): Promise<void> {
+  await api(`/campaigns/${campaignId}/comments`, { method: 'POST', body: { body } });
+}
+
+export async function setCommentVisibility(campaignId: string, commentId: string, isVisible: boolean) {
+  await api(`/campaigns/${campaignId}/comments/${commentId}`, { method: 'PATCH', body: { isVisible } });
+}
+
+// --- Recolhas de resíduos ---
+
+export async function listWasteCollections(campaignId: string, page = 1) {
+  return unwrapList<WasteCollection>(
+    await api(`/campaigns/${campaignId}/waste-collections${query({ page, pageSize: 50 })}`),
+  );
+}
+
+export async function createWasteCollection(
+  campaignId: string,
+  body: { beachId: string; wasteId: string; unitQuantity: number; actualWeightKg?: number | null },
+): Promise<void> {
+  await api(`/campaigns/${campaignId}/waste-collections`, { method: 'POST', body });
+}
+
+export async function deleteWasteCollection(campaignId: string, collectionId: string): Promise<void> {
+  await api(`/campaigns/${campaignId}/waste-collections/${collectionId}`, { method: 'DELETE' });
+}
+
+// --- Catálogo ---
+
+export async function listBeaches(params: { page: number; pageSize?: number; q?: string }) {
+  return unwrapList<Beach>(
+    await api(`/beaches${query({ page: params.page, pageSize: params.pageSize ?? 20, q: params.q })}`),
+  );
+}
+
+export async function listWasteItems() {
+  return unwrapList<WasteItem>(await api(`/waste-items${query({ page: 1, pageSize: 100 })}`));
+}
+
+// --- Dashboard (organizador/admin) ---
+
+export async function getDashboard(): Promise<DashboardOverview> {
+  return unwrap<DashboardOverview>(await api('/dashboards/overview'));
+}

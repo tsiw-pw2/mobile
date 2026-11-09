@@ -1,0 +1,169 @@
+// Formatos de dados devolvidos pela API Mariva (tsiw-pw2/api).
+
+export type Paginated<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+export type Role = 'admin' | 'organizer' | 'volunteer';
+
+export type Profile = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  avatarUrl: string | null;
+  birthDate: string | null;
+  role?: Role;
+  isAdmin: boolean;
+  isOrganizer: boolean;
+  isBlocked: boolean;
+};
+
+export type CampaignStatusKey =
+  | 'planeada'
+  | 'aberta_inscricoes'
+  | 'encerrada_inscricoes'
+  | 'em_progresso'
+  | 'concluida'
+  | 'cancelada';
+
+export type CampaignListItem = {
+  id: string;
+  title: string;
+  municipality: string;
+  beach: string;
+  startDate: string;
+  endDate: string;
+  statusKey?: CampaignStatusKey;
+  districtCode?: string | null;
+  organizerId?: string | null;
+};
+
+export type CampaignBeach = {
+  id: string;
+  name: string;
+  latitude: string;
+  longitude: string;
+  district: string | null;
+  municipality: string | null;
+  parish: string | null;
+};
+
+export type WasteByTypeRow = {
+  typeName: string;
+  units: number;
+  weightKg: number;
+};
+
+export type CampaignMetrics = {
+  beachesCount: number;
+  registrationsCount: number;
+  pendingRegistrationsCount: number;
+  commentsCount: number;
+  wasteCollectionsCount: number;
+  totalWasteUnits: number;
+  totalWasteWeightKg: number;
+  totalActualWeightKg: number;
+  totalImpactWeightKg: number;
+  wasteByType: WasteByTypeRow[];
+};
+
+export type ViewerRegistration = {
+  id: string;
+  role: number;
+  status: number;
+  attendance: boolean | null;
+};
+
+export type CampaignDetails = {
+  id: string;
+  title: string;
+  description: string | null;
+  meetingLocation: string;
+  meetingTime: string | null;
+  startDate: string;
+  endDate: string;
+  districtCode: string | null;
+  status: number;
+  editStatus: CampaignStatusKey;
+  organizer: { id: string; name: string; email: string } | null;
+  beaches: CampaignBeach[];
+  metrics: CampaignMetrics;
+  viewerCanPostComment: boolean;
+  viewerRegistration: ViewerRegistration | null;
+};
+
+export type Registration = {
+  id: string;
+  role: number;
+  status: number;
+  attendance: boolean | null;
+  createdAt?: string;
+  user?: { id: string; name: string; email: string; phone: string | null } | null;
+};
+
+export type Comment = {
+  id: string;
+  body: string;
+  createdAt: string;
+  user: { id: string; name: string } | null;
+  isVisible?: boolean;
+};
+
+export type WasteCollection = {
+  id: string;
+  unitQuantity: number;
+  actualWeightKg: string | null;
+  estimatedWeightKg: string | null;
+  createdAt: string;
+  beach: { id: string; name: string } | null;
+  waste: { id: string; name: string } | null;
+  recordedBy: { id: string; name: string } | null;
+};
+
+export type Beach = {
+  id: string;
+  name: string;
+  municipality: string;
+  district: string;
+  latitude: string;
+  longitude: string;
+};
+
+export type WasteItem = {
+  id: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+  unit: string;
+  averageWeightGrams: number | null;
+};
+
+export type MapPin = {
+  beachId: string;
+  beachName: string;
+  latitude: string;
+  longitude: string;
+  municipality: string | null;
+  district: string | null;
+  campaignId: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  status: CampaignStatusKey;
+};
+
+export type KeyValueRow = { label: string; value: string };
+
+export type DashboardOverview = {
+  metrics: { campaignCount: number; beachCount: number; userCount: number };
+  cleaningStatsRows: KeyValueRow[];
+  wasteByTypeRows: KeyValueRow[];
+  monthlyTrend: { month: string; weightKg: number; units: number }[];
+  topBeaches: { beachId: string; name: string; collectionsCount: number; weightKg: number }[];
+  nextCampaignRows: KeyValueRow[];
+  nextCampaignId: string | null;
+};
