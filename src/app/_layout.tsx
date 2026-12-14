@@ -7,11 +7,13 @@ import {
 import { useFonts } from 'expo-font';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, usePathname } from 'expo-router';
+import { useEffect } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
 import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { useTwist } from '@/hooks/useTwist';
+import { consumePendingRedirect } from '@/lib/authRedirect';
 import { BrandSplash } from '@/components/BrandSplash';
 import { colors, fonts, palette } from '@/lib/theme';
 
@@ -55,6 +57,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   return (
     <>
       <TwistToPresence enabled={signedIn} />
+      <AfterLoginRedirect signedIn={signedIn} />
       <Navigator signedIn={signedIn} />
     </>
   );
@@ -72,10 +75,26 @@ function TwistToPresence({ enabled }: { enabled: boolean }) {
   return null;
 }
 
+// Depois de iniciar sessão, abrir o ecrã que o visitante queria (ex.: a campanha onde se ia inscrever).
+// Só navegamos depois de o Stack.Protected ter retirado o login/registo; antes disso, o redirecionamento
+// automático do guard sobrepunha-se ao push e a app ficava na página inicial.
+function AfterLoginRedirect({ signedIn }: { signedIn: boolean }) {
+  const pathname = usePathname();
+  const onAuthPage = pathname === '/login' || pathname === '/register';
+  useEffect(() => {
+    if (!signedIn || onAuthPage) return;
+    const target = consumePendingRedirect();
+    if (target) router.push(target);
+  }, [signedIn, onAuthPage]);
+  return null;
+}
+
 function Navigator({ signedIn }: { signedIn: boolean }) {
+  const pathname = usePathname();
+  const onPublicPage = pathname === '/login' || pathname === '/register';
   return (
     <>
-      <StatusBar style={signedIn ? 'light' : 'dark'} />
+      <StatusBar style={onPublicPage ? 'dark' : 'light'} />
       <Stack
         screenOptions={{
           ...darkHeader,
@@ -83,12 +102,13 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
           headerBackTitle: 'Voltar',
         }}
       >
+        {/* Página inicial (mapa) acessível sem sessão iniciada. */}
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: { backgroundColor: colors.chrome } }} />
         <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="login" options={{ headerShown: false }} />
+          <Stack.Screen name="login" options={{ ...lightHeader, title: '' }} />
           <Stack.Screen name="register" options={{ ...lightHeader, title: 'Criar conta' }} />
         </Stack.Protected>
         <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: { backgroundColor: colors.chrome } }} />
           <Stack.Screen name="campaign/[id]/index" options={{ title: 'Campanha' }} />
           <Stack.Screen name="campaign/[id]/collect" options={{ ...lightHeader, title: 'Registar recolha', presentation: 'modal' }} />
           <Stack.Screen name="campaign/new" options={{ ...lightHeader, title: 'Nova campanha', presentation: 'modal' }} />

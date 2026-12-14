@@ -6,10 +6,14 @@ import { getPublicMap } from '@/api/services';
 import type { MapPin } from '@/api/types';
 import CampaignMap from '@/components/CampaignMap';
 import { Badge, Button, Card, ErrorState, InfoRow, Loading } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
+import { openLogin } from '@/lib/authRedirect';
 import { errorMessage, formatDate, statusInfo } from '@/lib/domain';
 import { colors, spacing } from '@/lib/theme';
 
 export default function MapScreen() {
+  const { profile } = useAuth();
+  const signedIn = profile != null;
   const [pins, setPins] = useState<MapPin[]>([]);
   const [selected, setSelected] = useState<MapPin | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,12 +67,25 @@ export default function MapScreen() {
                   : `${formatDate(selected.startDate)} – ${formatDate(selected.endDate)}`
               }
             />
-            <Button
-              title="Ver campanha"
-              icon="arrow-forward"
-              onPress={() => router.push(`/campaign/${selected.campaignId}`)}
-              style={{ marginTop: spacing.md }}
-            />
+            {signedIn ? (
+              <Button
+                title="Ver campanha"
+                icon="arrow-forward"
+                onPress={() => router.push(`/campaign/${selected.campaignId}`)}
+                style={{ marginTop: spacing.md }}
+              />
+            ) : (
+              <>
+                {/* Sem sessão: inscrever-se leva ao login e, depois de entrar, abre a campanha. */}
+                <Button
+                  title="Inscrever-me"
+                  icon="hand-left-outline"
+                  onPress={() => openLogin(`/campaign/${selected.campaignId}`)}
+                  style={{ marginTop: spacing.md }}
+                />
+                <Text style={styles.hint}>Entra na tua conta para te inscreveres nesta campanha.</Text>
+              </>
+            )}
           </Card>
         ) : (
           <Card style={styles.sheet}>
@@ -96,5 +113,6 @@ const styles = StyleSheet.create({
   },
   counterText: { color: colors.text, fontWeight: '600' },
   sheet: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, elevation: 4, gap: 2 },
+  hint: { fontSize: 13, color: colors.textSoft, textAlign: 'center', marginTop: spacing.sm },
   title: { fontSize: 18, fontWeight: '600', color: colors.text, marginTop: spacing.sm, marginBottom: 2 },
 });

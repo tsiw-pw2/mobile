@@ -63,10 +63,16 @@ type RequestOptions = {
   auth?: boolean;
 };
 
+// Sem resposta neste tempo, o pedido é cancelado. Sem limite, um servidor inacessível (ex.: firewall
+// que ignora a ligação) deixa o ecrã a carregar até o sistema desistir, o que pode levar mais de um minuto.
+const REQUEST_TIMEOUT_MS = 10_000;
+
 async function rawFetch(path: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.auth !== false && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     return await fetch(`${API_URL}${path}`, {
       method: options.method ?? 'GET',
@@ -74,9 +80,12 @@ async function rawFetch(path: string, options: RequestOptions): Promise<Response
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       // O refresh token da API vem num cookie httpOnly; o cookie jar nativo trata dele.
       credentials: 'include',
+      signal: controller.signal,
     });
   } catch {
     throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
