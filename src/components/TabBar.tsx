@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import type { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
@@ -27,10 +27,13 @@ export function useTabBarSpace() {
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 // Pílula preta só com ícones; o separador ativo é um círculo branco com o ícone a preto.
+// Cada ecrã decide, com `tabBarStyle`, a cor da faixa por trás da pílula ou se a barra se esconde.
 export function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
-  const bottom = useTabBarSpace() - BAR_HEIGHT;
+  const space = useTabBarSpace();
+  const strip = StyleSheet.flatten(descriptors[state.routes[state.index].key].options.tabBarStyle) as ViewStyle | undefined;
+  if (strip?.display === 'none') return null;
   return (
-    <View style={[styles.anchor, { bottom }]} pointerEvents="box-none">
+    <View style={[styles.anchor, { height: space + spacing.sm, backgroundColor: strip?.backgroundColor }]} pointerEvents={strip?.backgroundColor ? 'auto' : 'box-none'}>
       <View style={styles.bar} accessibilityRole="tablist">
         {state.routes.map((route, i) => {
           const active = state.index === i;
@@ -59,7 +62,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarPro
 }
 
 const styles = StyleSheet.create({
-  anchor: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  anchor: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: spacing.sm, alignItems: 'center' },
   bar: {
     flexDirection: 'row',
     height: BAR_HEIGHT,

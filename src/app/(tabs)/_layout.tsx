@@ -13,7 +13,7 @@ export default function TabsLayout() {
     <Tabs
       // Visitantes só veem o mapa, sem barra.
       tabBar={(props) => (signedIn ? <TabBar {...props} /> : null)}
-      screenOptions={{ headerShown: false, animation: 'none', sceneStyle: { backgroundColor: colors.background } }}
+      screenOptions={{ headerShown: false, animation: 'none', sceneStyle: { backgroundColor: colors.background }, tabBarStyle: { backgroundColor: colors.background } }}
     >
       <Tabs.Protected guard={admin}>
         <Tabs.Screen name="dashboard" options={{ title: 'Resumo' }} />

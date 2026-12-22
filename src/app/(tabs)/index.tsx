@@ -1,8 +1,8 @@
 import * as Location from 'expo-location';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keys, useParticipatingCampaigns, usePublicMap } from '@/api/queries';
 import type { MapBeach, MapPin } from '@/api/types';
@@ -32,6 +32,8 @@ export default function MapScreen() {
   const manages = canManage(profile);
   const insets = useSafeAreaInsets();
   const tabBar = useTabBarSpace();
+  const navigation = useNavigation();
+  const keyboardOpen = useKeyboardState((state) => state.isVisible);
   const tray = useTray();
   const askLocation = useAskLocation();
   // A lista abre também a partir de outros ecrãs ("Ver outras limpezas").
@@ -60,6 +62,12 @@ export default function MapScreen() {
   const pin = pins.find((p) => p.beachId === selectedId) ?? null;
   const idle = map?.beaches.find((b) => b.beachId === selectedId) ?? null;
   const bottom = signedIn ? tabBar + spacing.md : Math.max(insets.bottom, spacing.lg);
+
+  // A folha e a pesquisa usam o fundo do ecrã; no mapa, a barra flutua sem faixa.
+  const hidesBar = searching || (openId != null && !listView);
+  useLayoutEffect(() => {
+    navigation.setOptions({ tabBarStyle: hidesBar ? { display: 'none' } : listView ? { backgroundColor: colors.background } : {} });
+  }, [navigation, hidesBar, listView]);
 
   function selectBeach(beachId: string | null, { move = false } = {}) {
     setSelectedId(beachId);
@@ -130,7 +138,7 @@ export default function MapScreen() {
           ListEmptyComponent={<EmptyState title="Nenhuma praia encontrada" message="Experimenta outro nome ou concelho." />}
           renderItem={({ item }) => <BeachResult beach={item} count={'campaignsCount' in item ? (item as MapPin).campaignsCount : 0} onPress={() => openFromList(item)} />}
         />
-        <View style={{ padding: spacing.lg, paddingBottom: spacing.md }}>{searchRow}</View>
+        <View style={{ padding: spacing.lg, paddingBottom: keyboardOpen ? spacing.md : Math.max(insets.bottom, spacing.lg) }}>{searchRow}</View>
       </KeyboardAvoidingView>
     );
   }
