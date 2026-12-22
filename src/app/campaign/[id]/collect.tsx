@@ -8,6 +8,9 @@ import { useCampaign, useCreateWasteCollection, useWasteItems } from '@/api/quer
 import type { CampaignDetails, WasteItem } from '@/api/types';
 import { FormError, FormField, FormScroll } from '@/components/form';
 import { Button, Chip, EmptyState, ErrorState, Loading } from '@/components/ui';
+import { useTray } from '@/components/Tray';
+import { useAuth } from '@/context/AuthContext';
+import { campaignHasStarted } from '@/lib/domain';
 import { collectionForm, parseWeight, showServerError } from '@/lib/forms';
 import { colors, spacing } from '@/lib/theme';
 
@@ -39,7 +42,7 @@ export default function CollectScreen() {
       />
     );
   }
-  if (!campaign.hasStarted) {
+  if (!campaignHasStarted(campaign)) {
     return (
       <EmptyState
         icon="time-outline"
@@ -54,6 +57,8 @@ export default function CollectScreen() {
 
 function CollectForm({ campaign, wasteItems }: { campaign: CampaignDetails; wasteItems: WasteItem[] }) {
   const create = useCreateWasteCollection();
+  const userId = useAuth().profile?.id ?? '';
+  const tray = useTray();
   const { control, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(collectionForm),
     defaultValues: {
@@ -77,16 +82,24 @@ function CollectForm({ campaign, wasteItems }: { campaign: CampaignDetails; wast
 
   const submit = handleSubmit(async (values) => {
     try {
-      await create.mutateAsync({
+      const result = await create.mutateAsync({
+        userId,
         campaignId: campaign.id,
-        body: {
-          beachId: values.beachId,
-          wasteId: values.wasteId,
-          unitQuantity: Number(values.quantity),
-          actualWeightKg: parseWeight(values.weight),
-        },
+        campaignTitle: campaign.title,
+        beachId: values.beachId,
+        beachName: campaign.beaches.find((b) => b.id === values.beachId)?.name ?? '',
+        wasteId: values.wasteId,
+        wasteName: wasteItems.find((w) => w.id === values.wasteId)?.name ?? '',
+        unitQuantity: Number(values.quantity),
+        actualWeightKg: parseWeight(values.weight),
       });
       router.back();
+      if (result === 'pending') {
+        // O iPhone não abre o painel enquanto este ecrã, que é um modal, está a sair.
+        setTimeout(() => {
+          void tray.success({ title: 'Guardada no telemóvel', message: 'É enviada sozinha quando houver ligação.' });
+        }, 600);
+      }
     } catch (e) {
       showServerError(e, values, setError);
     }

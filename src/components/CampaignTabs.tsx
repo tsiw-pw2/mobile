@@ -7,12 +7,14 @@ import {
   useComments,
   useDeleteWasteCollection,
   usePatchRegistration,
+  usePendingCollections,
   usePostComment,
   useRegistrations,
   useSetCommentVisibility,
   useWasteCollections,
 } from '@/api/queries';
 import type { CampaignDetails, Comment, Registration, WasteCollection } from '@/api/types';
+import { PendingCollectionCard } from '@/components/PendingCollectionCard';
 import { SegmentedTabs, TabPanel } from '@/components/SegmentedTabs';
 import { useTray } from '@/components/Tray';
 import { Avatar, Badge, Button, Card } from '@/components/ui';
@@ -143,6 +145,8 @@ function BeachesTab({ campaign }: { campaign: CampaignDetails }) {
 function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDelete: boolean }) {
   const tray = useTray();
   const list = useWasteCollections(campaignId);
+  const userId = useAuth().profile?.id ?? '';
+  const pending = usePendingCollections(userId).data?.filter((item) => item.campaignId === campaignId) ?? [];
   const deleteCollection = useDeleteWasteCollection();
 
   function remove(item: WasteCollection) {
@@ -161,7 +165,12 @@ function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDele
 
   return (
     <View style={styles.list}>
-      <ListState list={list} emptyText="Ainda não há recolhas registadas." />
+      {pending.map((item) => (
+        <PendingCollectionCard key={item.id} item={item} />
+      ))}
+      {pending.length > 0 && list.data?.items.length === 0 ? null : (
+        <ListState list={list} emptyText="Ainda não há recolhas registadas." />
+      )}
       {list.data?.items.map((c) => {
           const weight = c.actualWeightKg ?? c.estimatedWeightKg;
           return (

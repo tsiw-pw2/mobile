@@ -2,16 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { usePendingCollections } from '@/api/queries';
 import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
 import { Avatar, Badge, Button, Card } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { ageFromBirthDate, formatDate, roleLabel, roleOf, roleTone } from '@/lib/domain';
+import { ageFromBirthDate, canManage, formatDate, roleLabel, roleOf, roleTone } from '@/lib/domain';
 import { colors, spacing } from '@/lib/theme';
 
 export default function ProfileScreen() {
   const { profile, signOut } = useAuth();
   const tray = useTray();
+  const pending = usePendingCollections(profile?.id ?? '').data?.length ?? 0;
   if (!profile) return null;
   const role = roleOf(profile);
   const age = ageFromBirthDate(profile.birthDate);
@@ -19,7 +21,10 @@ export default function ProfileScreen() {
   function confirmSignOut() {
     void tray.ask({
       title: 'Terminar sessão?',
-      message: 'Vais precisar do email e da palavra-passe para voltar a entrar.',
+      message:
+        pending > 0
+          ? 'Tens recolhas por enviar. Ficam neste telemóvel e só seguem quando voltares a entrar com esta conta.'
+          : 'Vais precisar do email e da palavra-passe para voltar a entrar.',
       icon: 'log-out-outline',
       confirmLabel: 'Sair',
       destructive: true,
@@ -51,6 +56,13 @@ export default function ProfileScreen() {
 
       <View style={styles.menu}>
         <MenuItem icon="leaf-outline" label="O meu impacto" onPress={() => router.push('/profile/impact')} />
+        {canManage(profile) || pending > 0 ? (
+          <MenuItem
+            icon="cloud-upload-outline"
+            label={pending > 0 ? `Recolhas por enviar (${pending})` : 'Recolhas por enviar'}
+            onPress={() => router.push('/profile/pending')}
+          />
+        ) : null}
         <MenuItem icon="qr-code-outline" label="Presença (QR code)" onPress={() => router.push('/presence')} />
       </View>
 

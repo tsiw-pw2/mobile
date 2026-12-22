@@ -19,6 +19,7 @@ import { useTwist } from '@/hooks/useTwist';
 import { consumePendingRedirect } from '@/lib/authRedirect';
 import { canManage } from '@/lib/domain';
 import { TrayProvider, useTray } from '@/components/Tray';
+import { PendingSync } from '@/components/PendingSync';
 import { BrandSplash } from '@/components/BrandSplash';
 import { colors, fonts, palette } from '@/lib/theme';
 
@@ -64,6 +65,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       <TwistToPresence enabled={signedIn} />
       <AfterLoginRedirect signedIn={signedIn} />
       <SessionExpiredNotice />
+      {profile ? <PendingSync userId={profile.id} /> : null}
       <Navigator signedIn={signedIn} />
     </>
   );
@@ -147,6 +149,7 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
           </Stack.Protected>
           <Stack.Screen name="profile/edit" options={{ title: 'Editar perfil' }} />
           <Stack.Screen name="profile/impact" options={{ title: 'O meu impacto' }} />
+          <Stack.Screen name="profile/pending" options={{ title: 'Recolhas por enviar' }} />
           <Stack.Screen name="profile/password" options={{ title: 'Alterar palavra-passe' }} />
           <Stack.Screen name="presence/index" options={{ title: 'Presença' }} />
         </Stack.Protected>

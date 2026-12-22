@@ -6,6 +6,8 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+import { listPending, removePending } from '@/lib/offlineStore';
+import { sendPending, submitCollection } from './pending';
 import * as services from './services';
 import type { CampaignChanges, CampaignScope } from './services';
 import type { BeachDraft, CampaignDetails, CampaignStatusKey, Paginated } from './types';
@@ -22,6 +24,7 @@ export const keys = {
   beach: (id: string) => ['beaches', 'detail', id] as const,
   wasteItems: ['waste-items'] as const,
   dashboard: ['dashboard'] as const,
+  pending: ['pending'] as const,
 };
 
 // Apagar o que pertence à conta que estava aberta. O mapa é público e pode estar no ecrã, por isso fica;
@@ -138,12 +141,17 @@ export function useBeach(id: string) {
   return useQuery({ queryKey: keys.beach(id), queryFn: () => services.getBeach(id) });
 }
 
-export function useWasteItems() {
-  return useQuery({ queryKey: keys.wasteItems, queryFn: services.listWasteItems });
+export function useWasteItems({ enabled = true } = {}) {
+  return useQuery({ queryKey: keys.wasteItems, queryFn: services.listWasteItems, enabled });
 }
 
 export function useDashboard() {
   return useQuery({ queryKey: keys.dashboard, queryFn: services.getDashboard });
+}
+
+// Recolhas desta conta ainda guardadas no telemóvel.
+export function usePendingCollections(userId: string) {
+  return useQuery({ queryKey: [...keys.pending, userId], queryFn: () => listPending(userId) });
 }
 
 // --- Alterações ---
@@ -208,11 +216,38 @@ export const useSetCommentVisibility = () =>
     services.setCommentVisibility(v.campaignId, v.commentId, v.isVisible),
   );
 
-export const useCreateWasteCollection = () =>
-  useCampaignMutation(
-    (v: { campaignId: string; body: Parameters<typeof services.createWasteCollection>[1] }) =>
-      services.createWasteCollection(v.campaignId, v.body),
-  );
+// Sem ligação, a recolha fica guardada e o resultado é 'pending'.
+export function useCreateWasteCollection() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: submitCollection,
+    onSuccess: (result) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.pending }),
+        result === 'sent' ? refreshCampaigns(client) : null,
+      ]),
+  });
+}
+
+export function useSendPending(userId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (retryFailed: boolean) => sendPending(userId, retryFailed),
+    onSuccess: (sent) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.pending }),
+        sent > 0 ? refreshCampaigns(client) : null,
+      ]),
+  });
+}
+
+export function useDiscardPending() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: removePending,
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.pending }),
+  });
+}
 
 export const useDeleteWasteCollection = () =>
   useCampaignMutation((v: { campaignId: string; collectionId: string }) =>

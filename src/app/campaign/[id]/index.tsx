@@ -10,6 +10,7 @@ import {
   useEnroll,
   usePatchRegistration,
   useUpdateCampaign,
+  useWasteItems,
 } from '@/api/queries';
 import type { CampaignStatusKey } from '@/api/types';
 import { CampaignTabs } from '@/components/CampaignTabs';
@@ -38,6 +39,8 @@ export default function CampaignScreen() {
   const tray = useTray();
   const client = useQueryClient();
   const { data: campaign, error, isPending, refetch } = useCampaign(id);
+  // Quem regista recolhas fica já com o catálogo, para o caso de perder a rede na praia.
+  useWasteItems({ enabled: campaign?.permissions.manage === true });
   const enroll = useEnroll();
   const patchRegistration = usePatchRegistration();
   const updateCampaign = useUpdateCampaign();

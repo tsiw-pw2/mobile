@@ -157,6 +157,24 @@ export type BeachDraft = {
   longitude: number;
 };
 
+// Recolha guardada no telemóvel até a API a receber.
+export type PendingCollection = {
+  // Segue no pedido, para o servidor reconhecer um reenvio.
+  id: string;
+  userId: string;
+  campaignId: string;
+  campaignTitle: string;
+  beachId: string;
+  beachName: string;
+  wasteId: string;
+  wasteName: string;
+  unitQuantity: number;
+  actualWeightKg: number;
+  createdAt: string;
+  // Motivo da recusa; null enquanto espera pela ligação.
+  error: string | null;
+};
+
 export type WasteItem = {
   id: string;
   name: string;

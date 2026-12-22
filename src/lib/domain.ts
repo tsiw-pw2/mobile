@@ -44,6 +44,13 @@ export function registrationStatusTone(status: number): Tone {
   return 'amber';
 }
 
+// Sem rede, `hasStarted` pode ser de antes do início: conta também a hora do telemóvel. A API volta a confirmar.
+export function campaignHasStarted(campaign: CampaignDetails): boolean {
+  if (campaign.hasStarted) return true;
+  const start = `${campaign.startDate.slice(0, 10)} ${(campaign.meetingTime ?? '00:00').slice(0, 5)}`;
+  return format(new Date(), 'yyyy-MM-dd HH:mm') >= start;
+}
+
 // O que aconteceu a uma inscrição, para o histórico.
 export function participationInfo(item: HistoryItem): { label: string; tone: Tone } {
   if (item.status === 2) return { label: 'Inscrição cancelada', tone: 'neutral' };

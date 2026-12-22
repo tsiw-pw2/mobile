@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ApiError, loadStoredToken, setSessionExpiredHandler, setToken } from '@/api/client';
 import { clearAccountData, keys } from '@/api/queries';
 import { queryClient } from '@/api/queryClient';
+import { forgetSnapshot, restoreSnapshot, startSnapshot } from '@/api/snapshot';
 import * as services from '@/api/services';
 import type { Profile } from '@/api/types';
 
@@ -46,13 +47,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       const token = await loadStoredToken();
       if (token) {
+        await restoreSnapshot();
         try {
           const me = await fetchProfile();
           if (!cancelled) setProfile(me);
         } catch (e) {
           // Sem rede, o token fica guardado e voltamos a tentar; só o apagamos se a API o recusar.
-          if (isSessionRejected(e)) await setToken(null);
-          else if (!cancelled) setRestorePending(true);
+          if (isSessionRejected(e)) {
+            await setToken(null);
+            clearAccountData(queryClient);
+            await forgetSnapshot();
+          } else if (!cancelled) {
+            // Entra com o último perfil conhecido: dá para registar recolhas sem rede.
+            setProfile(queryClient.getQueryData<Profile>(keys.profile) ?? null);
+            setRestorePending(true);
+          }
         }
       }
       if (!cancelled) setReady(true);
@@ -62,9 +71,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Recuperar a sessão sozinha quando a API voltar a responder (para se o utilizador entrar entretanto).
+  // Fechar a sessão local e largar os dados da conta que saiu.
+  const endSession = useCallback((expired: boolean) => {
+    setProfile(null);
+    setSessionExpired(expired);
+    setRestorePending(false);
+    clearAccountData(queryClient);
+    void forgetSnapshot();
+  }, []);
+
+  // Recuperar a sessão sozinha quando a API voltar a responder (para se o utilizador entrar ou sair entretanto).
   useEffect(() => {
-    if (!restorePending || profile) return;
+    if (!restorePending) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const retry = async () => {
@@ -78,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (isSessionRejected(e)) {
           setRestorePending(false);
           await setToken(null);
+          endSession(true);
         } else {
           timer = setTimeout(retry, RESTORE_RETRY_MS);
         }
@@ -88,14 +107,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [restorePending, profile]);
+  }, [restorePending, endSession]);
 
-  // Fechar a sessão local e largar os dados da conta que saiu.
-  const endSession = useCallback((expired: boolean) => {
-    setProfile(null);
-    setSessionExpired(expired);
-    clearAccountData(queryClient);
-  }, []);
+  // O perfil em cache acompanha o do ecrã (ex.: depois de o editar) e vai na cópia local.
+  useEffect(() => {
+    if (!profile) return;
+    queryClient.setQueryData(keys.profile, profile);
+    startSnapshot();
+  }, [profile]);
 
   useEffect(() => {
     setSessionExpiredHandler(() => endSession(true));
