@@ -97,6 +97,7 @@ function Wizard({ beaches, initial }: { beaches: Beach[]; initial?: Beach }) {
   return (
     <FormProvider {...form}>
       <Screen
+        eyebrow="Nova limpeza"
         {...heading}
         form
         steps={{ step: index + 1, total: steps.length }}

@@ -31,7 +31,7 @@ function AskCode({ email, onSent }: { email: string; onSent: (email: string) => 
 
   return (
     <Screen
-      title="Esqueceste-te da palavra-passe?"
+      title="Recuperar palavra-passe"
       subtitle="Enviamos-te um código para criares outra."
       footer={<Button title="Enviar código" onPress={() => void submit()} loading={formState.isSubmitting} />}
     >
@@ -88,6 +88,7 @@ function NewPassword({ email, onBack }: { email: string; onBack: () => void }) {
 
   return (
     <Screen
+      eyebrow="Recuperar palavra-passe"
       title="Vê o teu email"
       subtitle={`Se ${email} tiver conta, enviámos um código de 6 algarismos. É válido durante 1 hora.`}
       onLeading={onBack}

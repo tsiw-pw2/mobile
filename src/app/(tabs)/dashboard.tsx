@@ -32,7 +32,7 @@ export default function DashboardScreen() {
   if (!data) {
     if (isPending) return <Screen title="Resumo" eyebrow={hello} leading="none"><Loading /></Screen>;
     return (
-      <Screen title={isOffline(error) ? 'Não há ligação' : 'Resumo'} eyebrow={hello} leading="none" bottomSpace={tabBar}>
+      <Screen title="Resumo" eyebrow={hello} leading="none" bottomSpace={tabBar}>
         {isOffline(error) ? (
           <EmptyState mood="sad" title="Não conseguimos ver o que há para tratar" message="Precisas de internet para aprovar pedidos." action={{ title: 'Tentar outra vez', onPress: () => void refetch() }} />
         ) : (
@@ -50,7 +50,8 @@ export default function DashboardScreen() {
   const others = organizerRequests.total - 1;
   return (
     <Screen
-      title={count > 0 ? things(count) : 'Está tudo tratado'}
+      title="Resumo"
+      subtitle={count > 0 ? things(count) : 'Está tudo tratado'}
       eyebrow={hello}
       leading="none"
       bottomSpace={tabBar}

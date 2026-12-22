@@ -15,7 +15,7 @@ import { palette, radius, spacing, type } from '@/lib/theme';
 import { formatNumber, wasteStripes } from '@/lib/waste';
 
 export default function SummaryScreen() {
-  return <ManagedCampaign title="Resumo">{(campaign) => <Summary campaign={campaign} />}</ManagedCampaign>;
+  return <ManagedCampaign title="Resumo da limpeza">{(campaign) => <Summary campaign={campaign} />}</ManagedCampaign>;
 }
 
 function Summary({ campaign }: { campaign: CampaignDetails }) {
@@ -40,8 +40,8 @@ function Summary({ campaign }: { campaign: CampaignDetails }) {
 
   return (
     <Screen
-      title={campaign.title}
-      subtitle={`${fullDate(campaign.startDate)}, ${hoursLabel(campaign).toLowerCase()}`}
+      title="Resumo da limpeza"
+      subtitle={`${campaign.title}, ${fullDate(campaign.startDate)}, ${hoursLabel(campaign).toLowerCase()}`}
       contentStyle={{ gap: spacing.md }}
       footer={kg > 0 ? <Button title="Partilhar resumo" icon="share-2" onPress={() => void share()} loading={sharing} /> : <Button title="Registar resíduos" onPress={() => router.push(`/campaign/${campaign.id}/collect`)} />}
     >

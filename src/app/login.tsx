@@ -26,7 +26,7 @@ export default function LoginScreen() {
   });
 
   return (
-    <Screen title="Olá outra vez" subtitle="Entra com o teu email e a tua palavra-passe." footer={<Button title="Entrar" onPress={() => void submit()} loading={formState.isSubmitting} />}>
+    <Screen title="Entrar" subtitle="Olá outra vez. Entra com o teu email e a tua palavra-passe." footer={<Button title="Entrar" onPress={() => void submit()} loading={formState.isSubmitting} />}>
       <FormField
         control={control}
         name="email"

@@ -31,8 +31,8 @@ function Panel({ campaign }: { campaign: CampaignDetails }) {
 
   return (
     <Screen
-      title={isToday ? `É hoje, em ${beach}` : `${shortDay(campaign.startDate)}, em ${beach}`}
-      subtitle={`${hoursLabel(campaign)}, ${campaign.meetingLocation}`}
+      title="Painel do dia"
+      subtitle={`${isToday ? 'É hoje' : shortDay(campaign.startDate)}, em ${beach}. ${hoursLabel(campaign)}, ${campaign.meetingLocation}`}
       contentStyle={{ gap: spacing.md }}
       footer={
         !open ? (

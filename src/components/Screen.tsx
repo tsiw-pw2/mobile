@@ -33,7 +33,7 @@ export function ScreenHeader({ title, subtitle, eyebrow, leading = 'back', onLea
   );
   const heading = (
     <View style={{ flex: leading === 'none' ? 1 : undefined, gap: spacing.xs }}>
-      {eyebrow ? <Text style={styles.subtitle}>{eyebrow}</Text> : null}
+      {eyebrow ? <Text style={type.body}>{eyebrow}</Text> : null}
       <Text style={type.title} accessibilityRole="header">
         {title}
       </Text>

@@ -75,6 +75,7 @@ export default function RegisterScreen() {
 
   return (
     <Screen
+      eyebrow="Criar conta"
       title={title}
       subtitle={subtitle}
       steps={{ step: step + 1, total: STEPS.length }}

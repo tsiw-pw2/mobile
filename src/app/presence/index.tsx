@@ -135,6 +135,7 @@ function CampaignTicket({ campaignId, fresh, chips, onScan }: CampaignTicketProp
 
   return (
     <Screen
+      eyebrow="O teu bilhete"
       title={attended ? 'Presença confirmada' : 'Estás inscrito'}
       leading="none"
       background={background}

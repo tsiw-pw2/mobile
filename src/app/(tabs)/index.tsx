@@ -13,6 +13,7 @@ import { DayCard } from '@/components/DayCard';
 import { Icon, type IconName } from '@/components/Icon';
 import { PressableScale } from '@/components/PressableScale';
 import { useTabBarSpace } from '@/components/TabBar';
+import { ScreenHeader } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
 import { Badge, Button, Card, EmptyState, IconButton, isOffline, OfflineNotice, SearchBar } from '@/components/ui';
@@ -130,6 +131,7 @@ export default function MapScreen() {
   if (searching) {
     return (
       <KeyboardAvoidingView behavior="padding" style={[styles.page, { paddingTop: insets.top + spacing.sm }]}>
+        <ScreenHeader title="Procurar praia" leading="none" />
         <FlatList
           data={results}
           keyExtractor={(b) => b.beachId}

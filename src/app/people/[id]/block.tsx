@@ -25,7 +25,7 @@ export default function BlockScreen() {
   const [message, setMessage] = useState('');
   const [problem, setProblem] = useState<{ field?: string; root?: string }>({});
 
-  if (!user) return <Screen title="Porque bloqueias esta conta?" leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!user) return <Screen title="Bloquear conta" leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   async function block() {
     if (!message.trim()) return setProblem({ field: 'Escreve o motivo, para a pessoa perceber.' });
@@ -40,7 +40,8 @@ export default function BlockScreen() {
 
   return (
     <Screen
-      title="Porque bloqueias esta conta?"
+      title="Bloquear conta"
+      subtitle="Porque bloqueias esta conta?"
       leading="close"
       form
       footer={

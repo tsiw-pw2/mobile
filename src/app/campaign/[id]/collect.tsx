@@ -63,7 +63,8 @@ function Collect({ campaign }: { campaign: CampaignDetails }) {
   const closed = ['concluida', 'cancelada'].includes(campaign.editStatus);
   return (
     <Screen
-      title="O que recolheram?"
+      title="Registar resíduos"
+      subtitle="O que recolheram?"
       right={
         pending.items.length > 0 ? (
           <Badge icon="cloud-upload" tone="sun" label={pending.items.length === 1 ? '1 peso por enviar' : `${pending.items.length} pesos por enviar`} style={{ alignSelf: 'center' }} />
@@ -155,7 +156,8 @@ function Weigh({ campaign, categories, weights, total, selected, onSelect, onDon
 
   return (
     <Screen
-      title="Quanto pesou?"
+      title="Registar resíduos"
+      subtitle="Quanto pesou?"
       leading="close"
       onLeading={onDone}
       form
