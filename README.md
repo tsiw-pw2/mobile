@@ -28,6 +28,8 @@ Projeto de Computação Móvel e Ubíqua — TSIW / ESMAD 2026/27.
 - Expo SDK 58, React Native 0.88, TypeScript
 - Expo Router (navegação por ficheiros em `src/app/`)
 - `expo-secure-store` para guardar o JWT
+- TanStack Query para pedidos e cache (`src/api/queries.ts`), zod para validar as respostas (`src/api/schemas.ts`)
+- `@react-native-community/netinfo` para detetar a falta de rede
 - `react-native-maps` para o mapa
 
 ## Estrutura

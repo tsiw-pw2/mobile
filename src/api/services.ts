@@ -1,17 +1,41 @@
-import { api, query, setToken, unwrap, unwrapList } from './client';
+import type { z } from 'zod';
+import { api, ApiError, query, setToken, unwrap, unwrapList } from './client';
+import {
+  beachSchema,
+  campaignDetailsSchema,
+  campaignListItemSchema,
+  commentSchema,
+  dashboardSchema,
+  mapPinSchema,
+  profileSchema,
+  registrationSchema,
+  wasteCollectionSchema,
+  wasteItemSchema,
+} from './schemas';
 import type {
-  Beach,
   CampaignDetails,
   CampaignListItem,
   CampaignStatusKey,
-  Comment,
   DashboardOverview,
   MapPin,
+  Paginated,
   Profile,
   Registration,
-  WasteCollection,
-  WasteItem,
 } from './types';
+
+// --- Validação das respostas ---
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  if (__DEV__) console.warn('Resposta da API fora do formato esperado:', result.error.issues);
+  throw new ApiError(500, 'O servidor devolveu dados inesperados. Tenta outra vez.');
+}
+
+function parseList<T>(schema: z.ZodType<T>, body: unknown): Paginated<T> {
+  const list = unwrapList<unknown>(body);
+  return { ...list, items: list.items.map((item) => parse(schema, item)) };
+}
 
 // --- Sessões e conta ---
 
@@ -45,7 +69,7 @@ export async function logout(): Promise<void> {
 }
 
 export async function getProfile(): Promise<Profile> {
-  return unwrap<Profile>(await api('/users/me'));
+  return parse(profileSchema, unwrap(await api('/users/me')));
 }
 
 export async function updateProfile(payload: {
@@ -54,7 +78,7 @@ export async function updateProfile(payload: {
   phone: string;
   birthDate: string;
 }): Promise<Profile> {
-  return unwrap<Profile>(await api('/users/me', { method: 'PATCH', body: payload }));
+  return parse(profileSchema, unwrap(await api('/users/me', { method: 'PATCH', body: payload })));
 }
 
 // A API renova a sessão ao mudar a palavra-passe e devolve um novo JWT.
@@ -86,7 +110,7 @@ export async function listCampaigns(params: {
       scope: params.scope && params.scope !== 'all' ? params.scope : undefined,
     })}`,
   );
-  return unwrapList<CampaignListItem>(body);
+  return parseList(campaignListItemSchema, body);
 }
 
 export async function getCampaign(id: string): Promise<CampaignDetails> {
@@ -94,7 +118,7 @@ export async function getCampaign(id: string): Promise<CampaignDetails> {
   // A API só inclui um link quando a ação é permitida; sem link, a interface esconde essa parte.
   const links = body?.links ?? {};
   return {
-    ...unwrap<Omit<CampaignDetails, 'permissions'>>(body),
+    ...parse(campaignDetailsSchema, unwrap(body)),
     permissions: {
       manage: 'update' in links,
       remove: 'delete' in links,
@@ -115,7 +139,7 @@ export async function createCampaign(draft: {
   district: string;
   beachIds: string[];
 }): Promise<CampaignListItem> {
-  return unwrap<CampaignListItem>(await api('/campaigns', { method: 'POST', body: draft }));
+  return parse(campaignListItemSchema, unwrap(await api('/campaigns', { method: 'POST', body: draft })));
 }
 
 // O PATCH da API exige o corpo completo da campanha; reenviamos os dados atuais com o novo estado.
@@ -138,18 +162,19 @@ export async function deleteCampaign(id: string): Promise<void> {
 }
 
 export async function getPublicMap(): Promise<MapPin[]> {
-  const body = await api<{ items?: MapPin[] }>('/campaigns/public-map', { auth: false });
-  return body?.items ?? [];
+  const body = await api<{ items?: unknown }>('/campaigns/public-map', { auth: false });
+  return parse(mapPinSchema.array(), body?.items ?? []);
 }
 
 // --- Inscrições ---
 
 export async function enroll(campaignId: string): Promise<Registration> {
-  return unwrap<Registration>(await api(`/campaigns/${campaignId}/registrations`, { method: 'POST' }));
+  return parse(registrationSchema, unwrap(await api(`/campaigns/${campaignId}/registrations`, { method: 'POST' })));
 }
 
 export async function listRegistrations(campaignId: string, page = 1) {
-  return unwrapList<Registration>(
+  return parseList(
+    registrationSchema,
     await api(`/campaigns/${campaignId}/registrations${query({ page, pageSize: 50 })}`),
   );
 }
@@ -159,15 +184,16 @@ export async function patchRegistration(
   registrationId: string,
   body: { status?: number; attendance?: boolean | null },
 ): Promise<Registration> {
-  return unwrap<Registration>(
-    await api(`/campaigns/${campaignId}/registrations/${registrationId}`, { method: 'PATCH', body }),
+  return parse(
+    registrationSchema,
+    unwrap(await api(`/campaigns/${campaignId}/registrations/${registrationId}`, { method: 'PATCH', body })),
   );
 }
 
 // --- Comentários ---
 
 export async function listComments(campaignId: string, page = 1) {
-  return unwrapList<Comment>(await api(`/campaigns/${campaignId}/comments${query({ page, pageSize: 50 })}`));
+  return parseList(commentSchema, await api(`/campaigns/${campaignId}/comments${query({ page, pageSize: 50 })}`));
 }
 
 export async function postComment(campaignId: string, body: string): Promise<void> {
@@ -181,7 +207,8 @@ export async function setCommentVisibility(campaignId: string, commentId: string
 // --- Recolhas de resíduos ---
 
 export async function listWasteCollections(campaignId: string, page = 1) {
-  return unwrapList<WasteCollection>(
+  return parseList(
+    wasteCollectionSchema,
     await api(`/campaigns/${campaignId}/waste-collections${query({ page, pageSize: 50 })}`),
   );
 }
@@ -200,17 +227,18 @@ export async function deleteWasteCollection(campaignId: string, collectionId: st
 // --- Catálogo ---
 
 export async function listBeaches(params: { page: number; pageSize?: number; q?: string }) {
-  return unwrapList<Beach>(
+  return parseList(
+    beachSchema,
     await api(`/beaches${query({ page: params.page, pageSize: params.pageSize ?? 20, q: params.q })}`),
   );
 }
 
 export async function listWasteItems() {
-  return unwrapList<WasteItem>(await api(`/waste-items${query({ page: 1, pageSize: 100 })}`));
+  return parseList(wasteItemSchema, await api(`/waste-items${query({ page: 1, pageSize: 100 })}`));
 }
 
 // --- Dashboard (organizador/admin) ---
 
 export async function getDashboard(): Promise<DashboardOverview> {
-  return unwrap<DashboardOverview>(await api('/dashboards/overview'));
+  return parse(dashboardSchema, unwrap(await api('/dashboards/overview')));
 }

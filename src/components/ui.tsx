@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useNetInfo } from '@react-native-community/netinfo';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -9,9 +10,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { ApiError } from '@/api/client';
 import { PressableScale } from '@/components/PressableScale';
 import { Text, TextInput } from '@/components/Text';
-import { initials } from '@/lib/domain';
+import { errorMessage, initials } from '@/lib/domain';
 import { SPRING_SNAPPY, STAGGER_MS } from '@/lib/motion';
 import { gradients, palette, radius, shadows, spacing, tones, type Tone } from '@/lib/theme';
 
@@ -224,14 +226,24 @@ export function EmptyState({ icon = 'leaf-outline', title, message }: { icon?: I
   );
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+// Sem resposta da API (estado 0) mostra "Sem ligação"; qualquer outro erro, o que correu mal.
+export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const offline = error instanceof ApiError && error.status === 0;
   return (
     <View style={styles.center}>
-      <Text style={styles.emptyTitle}>Algo correu mal</Text>
-      <Text style={styles.emptyMessage}>{message}</Text>
+      {offline ? <Ionicons name="cloud-offline-outline" size={28} color={palette.neutral400} /> : null}
+      <Text style={styles.emptyTitle}>{offline ? 'Sem ligação' : 'Algo correu mal'}</Text>
+      <Text style={styles.emptyMessage}>{errorMessage(error)}</Text>
       {onRetry ? <Button title="Tentar novamente" onPress={onRetry} small style={{ marginTop: spacing.sm }} /> : null}
     </View>
   );
+}
+
+// Aviso por cima de dados já carregados, quando o telemóvel fica sem rede.
+export function OfflineNotice() {
+  const { isConnected } = useNetInfo();
+  if (isConnected !== false) return null;
+  return <InfoRow icon="cloud-offline-outline" text="Sem ligação. Estes são os últimos dados carregados." />;
 }
 
 export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {

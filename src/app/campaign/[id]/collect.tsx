@@ -1,57 +1,38 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
-import * as api from '@/api/services';
-import type { CampaignBeach, WasteItem } from '@/api/types';
+import { useCampaign, useCreateWasteCollection, useWasteItems } from '@/api/queries';
+import type { WasteItem } from '@/api/types';
 import { Button, Chip, EmptyState, ErrorState, Field, Loading } from '@/components/ui';
 import { errorMessage } from '@/lib/domain';
 import { colors, spacing } from '@/lib/theme';
 
 export default function CollectScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [beaches, setBeaches] = useState<CampaignBeach[]>([]);
-  const [wasteItems, setWasteItems] = useState<WasteItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [allowed, setAllowed] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const campaignQuery = useCampaign(id);
+  const wasteQuery = useWasteItems();
+  const create = useCreateWasteCollection();
+  const campaign = campaignQuery.data;
+  const waste = wasteQuery.data;
 
-  const [beachId, setBeachId] = useState<string | null>(null);
+  const [chosenBeachId, setBeachId] = useState<string | null>(null);
+  // Com uma só praia não há nada para escolher.
+  const beachId = chosenBeachId ?? (campaign?.beaches.length === 1 ? campaign.beaches[0].id : null);
   const [wasteId, setWasteId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState('1');
   const [weight, setWeight] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [campaign, waste] = await Promise.all([api.getCampaign(id), api.listWasteItems()]);
-      setAllowed(campaign.permissions.manage);
-      setBeaches(campaign.beaches);
-      setWasteItems(waste.items);
-      if (campaign.beaches.length === 1) setBeachId(campaign.beaches[0].id);
-    } catch (e) {
-      setLoadError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   // Agrupar o catálogo de resíduos por categoria.
   const groups = useMemo(() => {
     const map = new Map<string, WasteItem[]>();
-    for (const w of wasteItems) {
+    for (const w of waste?.items ?? []) {
       const key = w.categoryName || 'Outros';
       map.set(key, [...(map.get(key) ?? []), w]);
     }
     return [...map.entries()];
-  }, [wasteItems]);
+  }, [waste]);
 
   async function submit() {
     const qty = Number(quantity);
@@ -61,20 +42,27 @@ export default function CollectScreen() {
     if (!Number.isInteger(qty) || qty < 1) return setError('A quantidade deve ser um número inteiro positivo.');
     if (kg != null && (!Number.isFinite(kg) || kg < 0)) return setError('Peso inválido.');
     setError(null);
-    setSaving(true);
     try {
-      await api.createWasteCollection(id, { beachId, wasteId, unitQuantity: qty, actualWeightKg: kg });
+      await create.mutateAsync({ campaignId: id, body: { beachId, wasteId, unitQuantity: qty, actualWeightKg: kg } });
       router.back();
     } catch (e) {
       setError(errorMessage(e));
-    } finally {
-      setSaving(false);
     }
   }
 
-  if (loading) return <Loading />;
-  if (loadError) return <ErrorState message={loadError} onRetry={load} />;
-  if (!allowed) {
+  if (campaignQuery.isPending || wasteQuery.isPending) return <Loading />;
+  if (!campaign || !waste) {
+    return (
+      <ErrorState
+        error={campaignQuery.error ?? wasteQuery.error}
+        onRetry={() => {
+          void campaignQuery.refetch();
+          void wasteQuery.refetch();
+        }}
+      />
+    );
+  }
+  if (!campaign.permissions.manage) {
     return (
       <EmptyState
         icon="lock-closed-outline"
@@ -89,7 +77,7 @@ export default function CollectScreen() {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text style={styles.label}>Praia</Text>
         <View style={styles.chips}>
-          {beaches.map((b) => (
+          {campaign.beaches.map((b) => (
             <Chip key={b.id} label={b.name} selected={beachId === b.id} onPress={() => setBeachId(b.id)} />
           ))}
         </View>
@@ -123,7 +111,7 @@ export default function CollectScreen() {
         </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button title="Guardar recolha" icon="checkmark" onPress={submit} loading={saving} />
+        <Button title="Guardar recolha" icon="checkmark" onPress={submit} loading={create.isPending} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

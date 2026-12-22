@@ -1,47 +1,30 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { Text } from '@/components/Text';
-import { getDashboard } from '@/api/services';
-import type { DashboardOverview, KeyValueRow } from '@/api/types';
-import { Button, Card, ErrorState, Loading, SectionTitle } from '@/components/ui';
-import { errorMessage, formatKg } from '@/lib/domain';
+import { keys, useDashboard } from '@/api/queries';
+import type { KeyValueRow } from '@/api/types';
+import { Button, Card, ErrorState, Loading, OfflineNotice, SectionTitle } from '@/components/ui';
+import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
+import { formatKg } from '@/lib/domain';
 import { colors, palette, radius, shadows, spacing } from '@/lib/theme';
 
 export default function DashboardScreen() {
-  const [data, setData] = useState<DashboardOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { data, error, isPending, refetch } = useDashboard();
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
+  useRefreshOnFocus(keys.dashboard);
 
-  const load = useCallback(async (refresh = false) => {
-    if (refresh) setRefreshing(true);
-    setError(null);
-    try {
-      setData(await getDashboard());
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (loading) return <Loading />;
-  if (error || !data) return <ErrorState message={error ?? 'Sem dados.'} onRetry={() => load()} />;
+  if (isPending) return <Loading />;
+  if (!data) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
   const maxWeight = Math.max(1, ...data.monthlyTrend.map((p) => p.weightKg));
 
   return (
     <ScrollView
       contentContainerStyle={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
+      <OfflineNotice />
       <View style={styles.metrics}>
         <Metric value={data.metrics.campaignCount} label="Campanhas" />
         <Metric value={data.metrics.beachCount} label="Praias" />

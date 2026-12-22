@@ -1,18 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { router, useNavigation } from 'expo-router';
+import { useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
-import { listCampaigns, type CampaignScope } from '@/api/services';
+import { keys, useCampaigns } from '@/api/queries';
+import type { CampaignScope } from '@/api/services';
 import type { CampaignListItem, CampaignStatusKey } from '@/api/types';
 import { PresenceButton } from '@/components/PresenceButton';
 import { useTray } from '@/components/Tray';
-import { Badge, Card, Chip, EmptyState, ErrorState, InfoRow, ListItem, Loading } from '@/components/ui';
+import { Badge, Card, Chip, EmptyState, ErrorState, InfoRow, ListItem, Loading, OfflineNotice } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { CAMPAIGN_STATUSES, canManage, errorMessage, statusInfo } from '@/lib/domain';
+import { useDebounced } from '@/hooks/useDebounced';
+import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
+import { CAMPAIGN_STATUSES, canManage, statusInfo } from '@/lib/domain';
 import { colors, radius, spacing, tones } from '@/lib/theme';
 
-const PAGE_SIZE = 10;
 const ALL_STATUSES = 'all';
 // Versões curtas para o filtro caber numa linha.
 const SHORT_STATUS: Partial<Record<CampaignStatusKey, string>> = {
@@ -29,18 +31,19 @@ export default function CampaignsScreen() {
   const { profile } = useAuth();
   const tray = useTray();
   const navigation = useNavigation();
-  const [items, setItems] = useState<CampaignListItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [scope, setScope] = useState<CampaignScope>('all');
   const [status, setStatus] = useState<CampaignStatusKey | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const requestId = useRef(0);
+  const q = useDebounced(search.trim());
+  const { data, error, isPending, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useCampaigns({
+    q: q || undefined,
+    status: status ?? undefined,
+    scope,
+  });
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
+  // Atualizar ao voltar ao separador (ex.: inscrições feitas noutro telemóvel).
+  useRefreshOnFocus([...keys.campaigns, 'list']);
+  const filtered = q !== '' || status != null || scope !== 'all';
 
   // Organizadores e administradores têm também o botão "Nova campanha" no cabeçalho.
   useLayoutEffect(() => {
@@ -61,52 +64,6 @@ export default function CampaignsScreen() {
       ),
     });
   }, [navigation, profile]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  const load = useCallback(
-    async (nextPage: number, mode: 'initial' | 'refresh' | 'more') => {
-      const id = ++requestId.current;
-      if (mode === 'initial') setLoading(true);
-      if (mode === 'refresh') setRefreshing(true);
-      if (mode === 'more') setLoadingMore(true);
-      setError(null);
-      try {
-        const result = await listCampaigns({
-          page: nextPage,
-          pageSize: PAGE_SIZE,
-          q: debouncedSearch || undefined,
-          status: status ? [status] : undefined,
-          scope,
-        });
-        if (id !== requestId.current) return;
-        setItems((prev) => (nextPage === 1 ? result.items : [...prev, ...result.items]));
-        setTotal(result.total);
-        setPage(nextPage);
-      } catch (e) {
-        if (id === requestId.current) setError(errorMessage(e));
-      } finally {
-        if (id === requestId.current) {
-          setLoading(false);
-          setRefreshing(false);
-          setLoadingMore(false);
-        }
-      }
-    },
-    [debouncedSearch, status, scope],
-  );
-
-  // Recarregar ao voltar ao separador (ex.: depois de criar uma campanha ou de se inscrever).
-  useFocusEffect(
-    useCallback(() => {
-      void load(1, 'initial');
-    }, [load]),
-  );
-
-  const hasMore = items.length < total;
 
   function chooseStatus() {
     tray.choose({
@@ -145,25 +102,34 @@ export default function CampaignsScreen() {
         </View>
       </View>
 
-      {loading ? (
+      {isPending ? (
         <Loading />
-      ) : error && items.length === 0 ? (
-        <ErrorState message={error} onRetry={() => load(1, 'initial')} />
+      ) : !data ? (
+        <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <FlatList
-          data={items}
+          data={data.items}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(1, 'refresh')} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           onEndReachedThreshold={0.4}
           onEndReached={() => {
-            if (hasMore && !loadingMore && !loading) void load(page + 1, 'more');
+            if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
           }}
-          ListHeaderComponent={<Text style={styles.count}>{total} campanhas</Text>}
-          ListEmptyComponent={
-            <EmptyState icon="search-outline" title="Sem resultados" message="Experimenta mudar os filtros." />
+          ListHeaderComponent={
+            <>
+              <OfflineNotice />
+              <Text style={styles.count}>{data.total} campanhas</Text>
+            </>
           }
-          ListFooterComponent={loadingMore ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
+          ListEmptyComponent={
+            filtered ? (
+              <EmptyState icon="search-outline" title="Sem resultados" message="Experimenta mudar os filtros." />
+            ) : (
+              <EmptyState icon="calendar-outline" title="Ainda não há campanhas" message="Volta mais tarde para veres novas limpezas de praia." />
+            )
+          }
+          ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
           renderItem={({ item, index }) => (
             <ListItem index={index}>
               <CampaignCard item={item} />

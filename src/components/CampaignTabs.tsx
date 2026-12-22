@@ -1,8 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { UseInfiniteQueryResult } from '@tanstack/react-query';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
-import * as api from '@/api/services';
+import {
+  useComments,
+  useDeleteWasteCollection,
+  usePatchRegistration,
+  usePostComment,
+  useRegistrations,
+  useSetCommentVisibility,
+  useWasteCollections,
+} from '@/api/queries';
 import type { CampaignDetails, Comment, Registration, WasteCollection } from '@/api/types';
 import { SegmentedTabs, TabPanel } from '@/components/SegmentedTabs';
 import { useTray } from '@/components/Tray';
@@ -21,11 +30,9 @@ type TabKey = 'beaches' | 'collections' | 'comments' | 'registrations';
 
 type Props = {
   campaign: CampaignDetails;
-  reloadKey: number;
-  onChanged: () => void;
 };
 
-export function CampaignTabs({ campaign, reloadKey, onChanged }: Props) {
+export function CampaignTabs({ campaign }: Props) {
   const { permissions } = campaign;
   const [selectedTab, setTab] = useState<TabKey>('beaches');
   // Abas já abertas ficam montadas (escondidas) para não recarregar nem encolher a página.
@@ -70,47 +77,46 @@ export function CampaignTabs({ campaign, reloadKey, onChanged }: Props) {
         {panel('beaches', <BeachesTab campaign={campaign} />)}
         {panel(
           'collections',
-          <CollectionsTab campaignId={campaign.id} canDelete={permissions.manage} reloadKey={reloadKey} onChanged={onChanged} />,
+          <CollectionsTab campaignId={campaign.id} canDelete={permissions.manage} />,
         )}
-        {panel('comments', <CommentsTab campaign={campaign} isManager={permissions.manage} reloadKey={reloadKey} />)}
-        {panel('registrations', <RegistrationsTab campaignId={campaign.id} reloadKey={reloadKey} onChanged={onChanged} />)}
+        {panel('comments', <CommentsTab campaign={campaign} isManager={permissions.manage} />)}
+        {panel('registrations', <RegistrationsTab campaignId={campaign.id} />)}
       </View>
     </View>
   );
 }
 
-// --- Carregamento genérico de listas ---
+// --- Estados comuns às listas dos separadores ---
 
-function useList<T>(loader: () => Promise<{ items: T[] }>, deps: unknown[]) {
-  const [items, setItems] = useState<T[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+type ListQuery<T> = UseInfiniteQueryResult<{ items: T[]; total: number }, Error>;
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setItems((await loader()).items);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-    // O loader é recriado a cada render; recarregamos apenas quando `deps` mudam.
-  }, deps);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  return { items, loading, error, reload };
+function ListState<T>({ list, emptyText }: { list: ListQuery<T>; emptyText: string }) {
+  if (list.isPending) return <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.primary} />;
+  if (!list.data) {
+    return (
+      <>
+        <Text style={styles.error}>{errorMessage(list.error)}</Text>
+        <Button title="Tentar novamente" small variant="secondary" onPress={() => void list.refetch()} style={{ alignSelf: 'center' }} />
+      </>
+    );
+  }
+  if (list.data.items.length === 0) return <Text style={styles.empty}>{emptyText}</Text>;
+  return null;
 }
 
-function ListState({ loading, error, empty, emptyText }: { loading: boolean; error: string | null; empty: boolean; emptyText: string }) {
-  if (loading) return <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.primary} />;
-  if (error) return <Text style={styles.error}>{error}</Text>;
-  if (empty) return <Text style={styles.empty}>{emptyText}</Text>;
-  return null;
+// Estes separadores vivem dentro do scroll da campanha, por isso a página seguinte pede-se com um botão.
+function LoadMore<T>({ list }: { list: ListQuery<T> }) {
+  if (!list.hasNextPage) return null;
+  return (
+    <Button
+      title="Carregar mais"
+      small
+      variant="secondary"
+      loading={list.isFetchingNextPage}
+      onPress={() => void list.fetchNextPage()}
+      style={{ alignSelf: 'center' }}
+    />
+  );
 }
 
 // --- Praias ---
@@ -134,19 +140,10 @@ function BeachesTab({ campaign }: { campaign: CampaignDetails }) {
 
 // --- Recolhas ---
 
-function CollectionsTab({
-  campaignId,
-  canDelete,
-  reloadKey,
-  onChanged,
-}: {
-  campaignId: string;
-  canDelete: boolean;
-  reloadKey: number;
-  onChanged: () => void;
-}) {
+function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDelete: boolean }) {
   const tray = useTray();
-  const { items, loading, error } = useList<WasteCollection>(() => api.listWasteCollections(campaignId), [campaignId, reloadKey]);
+  const list = useWasteCollections(campaignId);
+  const deleteCollection = useDeleteWasteCollection();
 
   function remove(item: WasteCollection) {
     void tray.ask({
@@ -156,8 +153,7 @@ function CollectionsTab({
       confirmLabel: 'Eliminar',
       destructive: true,
       run: async () => {
-        await api.deleteWasteCollection(campaignId, item.id);
-        onChanged();
+        await deleteCollection.mutateAsync({ campaignId, collectionId: item.id });
         return { title: 'Recolha eliminada' };
       },
     });
@@ -165,9 +161,8 @@ function CollectionsTab({
 
   return (
     <View style={styles.list}>
-      <ListState loading={loading} error={error} empty={items.length === 0} emptyText="Ainda não há recolhas registadas." />
-      {!loading &&
-        items.map((c) => {
+      <ListState list={list} emptyText="Ainda não há recolhas registadas." />
+      {list.data?.items.map((c) => {
           const weight = c.actualWeightKg ?? c.estimatedWeightKg;
           return (
             <Card key={c.id} style={styles.row}>
@@ -185,46 +180,42 @@ function CollectionsTab({
                 </Text>
               </View>
               {canDelete ? (
-                <Pressable onPress={() => remove(c)} hitSlop={10}>
+                <Pressable onPress={() => remove(c)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Eliminar recolha">
                   <Ionicons name="trash-outline" size={20} color={colors.danger} />
                 </Pressable>
               ) : null}
             </Card>
           );
         })}
+      <LoadMore list={list} />
     </View>
   );
 }
 
 // --- Comentários ---
 
-function CommentsTab({ campaign, isManager, reloadKey }: { campaign: CampaignDetails; isManager: boolean; reloadKey: number }) {
+function CommentsTab({ campaign, isManager }: { campaign: CampaignDetails; isManager: boolean }) {
   const tray = useTray();
   const { profile } = useAuth();
-  const [refresh, setRefresh] = useState(0);
-  const { items, loading, error } = useList<Comment>(() => api.listComments(campaign.id), [campaign.id, reloadKey, refresh]);
+  const list = useComments(campaign.id);
+  const post = usePostComment();
+  const setVisibility = useSetCommentVisibility();
   const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
 
   async function send() {
     const body = text.trim();
     if (!body) return;
-    setSending(true);
     try {
-      await api.postComment(campaign.id, body);
+      await post.mutateAsync({ campaignId: campaign.id, body });
       setText('');
-      setRefresh((r) => r + 1);
     } catch (e) {
       tray.error(e);
-    } finally {
-      setSending(false);
     }
   }
 
   async function toggleVisibility(c: Comment) {
     try {
-      await api.setCommentVisibility(campaign.id, c.id, !(c.isVisible ?? true));
-      setRefresh((r) => r + 1);
+      await setVisibility.mutateAsync({ campaignId: campaign.id, commentId: c.id, isVisible: !(c.isVisible ?? true) });
     } catch (e) {
       tray.error(e);
     }
@@ -243,13 +234,12 @@ function CommentsTab({ campaign, isManager, reloadKey }: { campaign: CampaignDet
             maxLength={8000}
             style={styles.commentInput}
           />
-          <Button title="Publicar" small icon="send" onPress={send} loading={sending} disabled={!text.trim()} style={{ alignSelf: 'flex-end' }} />
+          <Button title="Publicar" small icon="send" onPress={send} loading={post.isPending} disabled={!text.trim()} style={{ alignSelf: 'flex-end' }} />
         </Card>
       ) : null}
 
-      <ListState loading={loading} error={error} empty={items.length === 0} emptyText="Ainda não há comentários." />
-      {!loading &&
-        items.map((c) => {
+      <ListState list={list} emptyText="Ainda não há comentários." />
+      {list.data?.items.map((c) => {
           const hidden = c.isVisible === false;
           return (
             <Card key={c.id} style={[styles.comment, hidden && { opacity: 0.55 }]}>
@@ -263,7 +253,12 @@ function CommentsTab({ campaign, isManager, reloadKey }: { campaign: CampaignDet
                   <Text style={styles.rowMeta}>{formatDateTime(c.createdAt)}</Text>
                 </View>
                 {isManager ? (
-                  <Pressable onPress={() => toggleVisibility(c)} hitSlop={10}>
+                  <Pressable
+                    onPress={() => toggleVisibility(c)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel={hidden ? 'Mostrar comentário' : 'Ocultar comentário'}
+                  >
                     <Ionicons name={hidden ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
                   </Pressable>
                 ) : null}
@@ -272,22 +267,23 @@ function CommentsTab({ campaign, isManager, reloadKey }: { campaign: CampaignDet
             </Card>
           );
         })}
+      <LoadMore list={list} />
     </View>
   );
 }
 
 // --- Inscrições (organizador / admin) ---
 
-function RegistrationsTab({ campaignId, reloadKey, onChanged }: { campaignId: string; reloadKey: number; onChanged: () => void }) {
+function RegistrationsTab({ campaignId }: { campaignId: string }) {
   const tray = useTray();
-  const { items, loading, error } = useList<Registration>(() => api.listRegistrations(campaignId), [campaignId, reloadKey]);
+  const list = useRegistrations(campaignId);
+  const patchRegistration = usePatchRegistration();
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function patch(r: Registration, body: { status?: number; attendance?: boolean | null }) {
     setBusyId(r.id);
     try {
-      await api.patchRegistration(campaignId, r.id, body);
-      onChanged();
+      await patchRegistration.mutateAsync({ campaignId, registrationId: r.id, body });
     } catch (e) {
       tray.error(e);
     } finally {
@@ -297,9 +293,8 @@ function RegistrationsTab({ campaignId, reloadKey, onChanged }: { campaignId: st
 
   return (
     <View style={styles.list}>
-      <ListState loading={loading} error={error} empty={items.length === 0} emptyText="Ainda não há inscrições." />
-      {!loading &&
-        items.map((r) => (
+      <ListState list={list} emptyText="Ainda não há inscrições." />
+      {list.data?.items.map((r) => (
           <Card key={r.id}>
             <View style={styles.commentHeader}>
               <Avatar name={r.user?.name ?? '?'} size={36} />
@@ -330,6 +325,7 @@ function RegistrationsTab({ campaignId, reloadKey, onChanged }: { campaignId: st
             </View>
           </Card>
         ))}
+      <LoadMore list={list} />
     </View>
   );
 }

@@ -6,8 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition, SlideInDown, ZoomIn } from 'react-native-reanimated';
 import { ApiError } from '@/api/client';
-import { getCampaign, listCampaigns, patchRegistration } from '@/api/services';
-import type { CampaignDetails, CampaignListItem } from '@/api/types';
+import { useCampaign, useParticipatingCampaigns, usePatchRegistration } from '@/api/queries';
 import { QrCode } from '@/components/QrCode';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { Text } from '@/components/Text';
@@ -57,31 +56,21 @@ export default function PresenceScreen() {
 // --- Voluntário: o meu QR ---
 
 function MyPresence({ preferredCampaignId }: { preferredCampaignId?: string }) {
-  const [candidates, setCandidates] = useState<CampaignListItem[] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const { data, error, isPending, refetch } = useParticipatingCampaigns();
+  const [chosenId, setChosenId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    listCampaigns({ page: 1, pageSize: 50, scope: 'participating' })
-      .then((res) => {
-        if (!alive) return;
-        const list = sortForPresence(res.items);
-        setCandidates(list);
-        setError(null);
-        const preferred = list.find((c) => c.id === preferredCampaignId);
-        setSelectedId(preferred?.id ?? list[0]?.id ?? null);
-      })
-      .catch((e) => alive && setError(errorMessage(e)));
-    return () => {
-      alive = false;
-    };
-  }, [preferredCampaignId, attempt]);
+  if (isPending) return <Loading />;
+  if (!data) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
-  if (error) return <ErrorState message={error} onRetry={() => setAttempt((n) => n + 1)} />;
-  if (!candidates) return <Loading />;
-  if (candidates.length === 0 || !selectedId) {
+  const candidates = sortForPresence(data.items);
+  const isCandidate = (id: string | null | undefined) => candidates.some((c) => c.id === id);
+  // A que foi tocada; senão, a campanha de onde se veio; senão, a mais relevante.
+  const selectedId = isCandidate(chosenId)
+    ? chosenId
+    : isCandidate(preferredCampaignId)
+      ? preferredCampaignId
+      : candidates[0]?.id;
+  if (!selectedId) {
     return (
       <EmptyState
         icon="qr-code-outline"
@@ -96,7 +85,7 @@ function MyPresence({ preferredCampaignId }: { preferredCampaignId?: string }) {
       {candidates.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {candidates.map((c) => (
-            <Chip key={c.id} label={c.title} selected={c.id === selectedId} onPress={() => setSelectedId(c.id)} />
+            <Chip key={c.id} label={c.title} selected={c.id === selectedId} onPress={() => setChosenId(c.id)} />
           ))}
         </ScrollView>
       ) : null}
@@ -111,24 +100,11 @@ const PRESENCE_POLL_MS = 5_000;
 // QR de uma inscrição; consulta a campanha periodicamente até a presença ficar confirmada.
 function RegistrationQr({ campaignId }: { campaignId: string }) {
   const { profile } = useAuth();
-  const [campaign, setCampaign] = useState<CampaignDetails | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: campaign, error, isPending, refetch } = useCampaign(campaignId, {
+    refetchInterval: (c) => (c?.viewerRegistration?.attendance === true ? false : PRESENCE_POLL_MS),
+  });
   const attended = campaign?.viewerRegistration?.attendance === true;
   const wasAttended = useRef<boolean | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      getCampaign(campaignId)
-        .then((c) => alive && setCampaign(c))
-        .catch((e) => alive && setError(errorMessage(e)));
-    void load();
-    const id = attended ? null : setInterval(load, PRESENCE_POLL_MS);
-    return () => {
-      alive = false;
-      if (id) clearInterval(id);
-    };
-  }, [campaignId, attended]);
 
   // Vibração quando o organizador confirma a presença enquanto o QR está aberto.
   useEffect(() => {
@@ -138,8 +114,8 @@ function RegistrationQr({ campaignId }: { campaignId: string }) {
     if (campaign) wasAttended.current = attended;
   }, [attended, campaign]);
 
-  if (error && !campaign) return <Text style={styles.errorText}>{error}</Text>;
-  if (!campaign) return <Loading />;
+  if (isPending) return <Loading />;
+  if (!campaign) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
   const reg = campaign.viewerRegistration;
   if (!reg || reg.status === 2) {
@@ -198,6 +174,7 @@ type ScanState =
 function PresenceScanner() {
   const [permission, requestPermission] = useCameraPermissions();
   const [state, setState] = useState<ScanState | null>(null);
+  const patchRegistration = usePatchRegistration();
   const locked = useRef(false);
 
   async function onScanned({ data }: BarcodeScanningResult) {
@@ -211,7 +188,7 @@ function PresenceScanner() {
     }
     setState({ kind: 'saving', payload });
     try {
-      await patchRegistration(payload.c, payload.r, { attendance: true });
+      await patchRegistration.mutateAsync({ campaignId: payload.c, registrationId: payload.r, body: { attendance: true } });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setState({ kind: 'ok', payload });
     } catch (e) {
@@ -317,7 +294,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.white },
   content: { padding: spacing.lg, paddingBottom: 48, gap: spacing.lg },
   chips: { gap: spacing.sm },
-  errorText: { color: palette.red600, textAlign: 'center', marginTop: spacing.xl },
   qrCard: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl },
   qrTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600', color: palette.neutral950, textAlign: 'center' },
   qrDate: { fontSize: 14, color: palette.neutral500, marginTop: -6 },

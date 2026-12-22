@@ -1,19 +1,26 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { router, useLocalSearchParams } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
-import * as api from '@/api/services';
-import type { CampaignDetails, CampaignStatusKey } from '@/api/types';
+import {
+  keys,
+  useCampaign,
+  useDeleteCampaign,
+  useEnroll,
+  usePatchRegistration,
+  useUpdateCampaignStatus,
+} from '@/api/queries';
+import type { CampaignStatusKey } from '@/api/types';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { CampaignTabs } from '@/components/CampaignTabs';
 import { useTray } from '@/components/Tray';
-import { Badge, Button, Card, Chip, ErrorState, InfoRow, Loading, SectionTitle } from '@/components/ui';
+import { Badge, Button, Card, Chip, ErrorState, InfoRow, Loading, OfflineNotice, SectionTitle } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import {
   CAMPAIGN_STATUSES,
   ENROLLABLE_STATUSES,
   enrollmentBlockMessage,
-  errorMessage,
   formatDate,
   formatKg,
   registrationStatusTone,
@@ -26,39 +33,18 @@ export default function CampaignScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const tray = useTray();
-  const [campaign, setCampaign] = useState<CampaignDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
+  const client = useQueryClient();
+  const { data: campaign, error, isPending, refetch } = useCampaign(id);
+  const enroll = useEnroll();
+  const patchRegistration = usePatchRegistration();
+  const updateStatus = useUpdateCampaignStatus();
+  const deleteCampaign = useDeleteCampaign();
+  // A chave do detalhe inclui os separadores: atualizam em conjunto.
+  const { refreshing, onRefresh } = usePullToRefresh(() => client.invalidateQueries({ queryKey: keys.campaign(id) }));
+  useRefreshOnFocus(keys.campaign(id));
 
-  const load = useCallback(
-    async (mode: 'initial' | 'refresh' = 'initial') => {
-      if (mode === 'refresh') setRefreshing(true);
-      setError(null);
-      try {
-        setCampaign(await api.getCampaign(id));
-        setReloadKey((k) => k + 1);
-      } catch (e) {
-        setError(errorMessage(e));
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [id],
-  );
-
-  // Recarregar ao voltar a este ecrã (ex.: depois de registar uma recolha).
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
-
-  if (loading) return <Loading />;
-  if (error || !campaign) return <ErrorState message={error ?? 'Campanha não encontrada.'} onRetry={() => load()} />;
+  if (isPending) return <Loading />;
+  if (!campaign) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
   const isOrganizer = campaign.organizer?.id === profile?.id;
   const { permissions } = campaign;
@@ -70,18 +56,14 @@ export default function CampaignScreen() {
     !isOrganizer && !hasActiveRegistration && ENROLLABLE_STATUSES.has(campaign.editStatus) && !blockMessage;
 
   async function handleEnroll() {
-    setBusy(true);
     try {
-      const registration = await api.enroll(campaign!.id);
-      await load();
+      const registration = await enroll.mutateAsync(campaign!.id);
       void tray.success({
         title: 'Inscrição feita',
         message: registration.status === 1 ? 'Estás inscrito nesta campanha.' : 'O organizador vai confirmar a tua inscrição.',
       });
     } catch (e) {
       tray.error(e);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -94,8 +76,7 @@ export default function CampaignScreen() {
       confirmLabel: 'Cancelar inscrição',
       destructive: true,
       run: async () => {
-        await api.patchRegistration(campaign!.id, reg.id, { status: 2 });
-        await load();
+        await patchRegistration.mutateAsync({ campaignId: campaign!.id, registrationId: reg.id, body: { status: 2 } });
         return { title: 'Inscrição cancelada' };
       },
     });
@@ -110,8 +91,7 @@ export default function CampaignScreen() {
       icon: 'swap-horizontal',
       confirmLabel: 'Alterar',
       run: async () => {
-        await api.updateCampaignStatus(campaign!, next);
-        await load();
+        await updateStatus.mutateAsync({ campaign: campaign!, status: next });
         return { title: 'Estado alterado', message: label };
       },
     });
@@ -125,7 +105,7 @@ export default function CampaignScreen() {
       confirmLabel: 'Eliminar',
       destructive: true,
       run: async () => {
-        await api.deleteCampaign(campaign!.id);
+        await deleteCampaign.mutateAsync(campaign!.id);
         return { title: 'Campanha eliminada' };
       },
     });
@@ -141,8 +121,9 @@ export default function CampaignScreen() {
   return (
     <ScrollView
       contentContainerStyle={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
+      <OfflineNotice />
       <Badge label={status.label} tone={status.tone} />
       <Text style={styles.title}>{campaign.title}</Text>
       <InfoRow icon="calendar-outline" text={dates} />
@@ -191,7 +172,7 @@ export default function CampaignScreen() {
             <>
               <Text style={styles.actionTitle}>Queres participar?</Text>
               <Text style={styles.muted}>Inscreve-te e ajuda a limpar estas praias.</Text>
-              <Button title="Inscrever-me" icon="hand-left-outline" onPress={handleEnroll} loading={busy} style={{ marginTop: spacing.md }} />
+              <Button title="Inscrever-me" icon="hand-left-outline" onPress={handleEnroll} loading={enroll.isPending} style={{ marginTop: spacing.md }} />
             </>
           ) : (
             <>
@@ -265,7 +246,7 @@ export default function CampaignScreen() {
         </>
       ) : null}
 
-      <CampaignTabs campaign={campaign} reloadKey={reloadKey} onChanged={() => load()} />
+      <CampaignTabs campaign={campaign} />
     </ScrollView>
   );
 }

@@ -98,7 +98,8 @@ export type CampaignDetails = {
   districtCode: string | null;
   status: number;
   editStatus: CampaignStatusKey;
-  organizer: { id: string; name: string; email: string } | null;
+  // O email só vem para o próprio organizador e para administradores.
+  organizer: { id: string; name: string; email?: string } | null;
   beaches: CampaignBeach[];
   metrics: CampaignMetrics;
   viewerCanPostComment: boolean;

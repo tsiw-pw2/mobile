@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
-import * as api from '@/api/services';
-import type { Beach, CampaignStatusKey } from '@/api/types';
+import { useAllBeaches, useCreateCampaign } from '@/api/queries';
+import type { CampaignStatusKey } from '@/api/types';
 import { Button, Chip, Field } from '@/components/ui';
 import { CAMPAIGN_STATUSES, DISTRICTS, districtCodeFromLabel, errorMessage } from '@/lib/domain';
 import { colors, spacing } from '@/lib/theme';
@@ -20,26 +20,20 @@ export default function NewCampaignScreen() {
   const [status, setStatus] = useState<CampaignStatusKey>('aberta_inscricoes');
   const [district, setDistrict] = useState<string | null>(null);
   const [beachIds, setBeachIds] = useState<string[]>([]);
-  const [allBeaches, setAllBeaches] = useState<Beach[]>([]);
+  const beachesQuery = useAllBeaches();
+  const allBeaches = beachesQuery.data?.items;
+  const create = useCreateCampaign();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    api
-      .listBeaches({ page: 1, pageSize: 100 })
-      .then((r) => setAllBeaches(r.items))
-      .catch((e) => setFormError(errorMessage(e)));
-  }, []);
 
   // A API exige que todas as praias pertençam ao distrito da campanha.
   const districtsWithBeaches = useMemo(() => {
-    const codes = new Set(allBeaches.map((b) => districtCodeFromLabel(b.district)));
+    const codes = new Set(allBeaches?.map((b) => districtCodeFromLabel(b.district)));
     return DISTRICTS.filter((d) => codes.has(d.code));
   }, [allBeaches]);
 
   const beachesInDistrict = useMemo(
-    () => allBeaches.filter((b) => districtCodeFromLabel(b.district) === district),
+    () => (allBeaches ?? []).filter((b) => districtCodeFromLabel(b.district) === district),
     [allBeaches, district],
   );
 
@@ -63,9 +57,8 @@ export default function NewCampaignScreen() {
   async function submit() {
     if (!validate()) return;
     setFormError(null);
-    setSaving(true);
     try {
-      const created = await api.createCampaign({
+      const created = await create.mutateAsync({
         title: title.trim(),
         startDate,
         endDate: endDate || startDate,
@@ -78,8 +71,6 @@ export default function NewCampaignScreen() {
       router.replace(`/campaign/${created.id}`);
     } catch (e) {
       setFormError(errorMessage(e));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -112,6 +103,13 @@ export default function NewCampaignScreen() {
         </View>
 
         <Text style={styles.label}>Distrito</Text>
+        {beachesQuery.isPending ? <ActivityIndicator style={{ marginBottom: spacing.lg }} /> : null}
+        {beachesQuery.isError && !allBeaches ? (
+          <>
+            <Text style={styles.error}>{errorMessage(beachesQuery.error)}</Text>
+            <Button title="Tentar novamente" small variant="secondary" onPress={() => void beachesQuery.refetch()} style={{ marginBottom: spacing.lg }} />
+          </>
+        ) : null}
         <View style={styles.chips}>
           {districtsWithBeaches.map((d) => (
             <Chip
@@ -140,7 +138,7 @@ export default function NewCampaignScreen() {
         {errors.beaches ? <Text style={styles.error}>{errors.beaches}</Text> : null}
 
         {formError ? <Text style={[styles.error, { textAlign: 'center' }]}>{formError}</Text> : null}
-        <Button title="Criar campanha" icon="add" onPress={submit} loading={saving} style={{ marginTop: spacing.lg }} />
+        <Button title="Criar campanha" icon="add" onPress={submit} loading={create.isPending} style={{ marginTop: spacing.lg }} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

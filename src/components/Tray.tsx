@@ -42,6 +42,8 @@ type Tray = {
   // Resolve quando o painel fecha.
   success: (message: Message) => Promise<void>;
   error: (e: unknown) => void;
+  // Aviso com texto próprio; resolve quando o painel fecha.
+  warn: (message: Message) => Promise<void>;
 };
 
 type Step =
@@ -132,6 +134,9 @@ export function TrayProvider({ children }: { children: ReactNode }) {
         await open({ kind: 'success', message });
       },
       error: (e) => void open({ kind: 'error', message: { title: 'Não foi possível', message: errorMessage(e) } }),
+      warn: async (message) => {
+        await open({ kind: 'error', message });
+      },
     };
   }, [show]);
 

@@ -1,61 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
-import { listBeaches } from '@/api/services';
+import { useBeaches } from '@/api/queries';
 import type { Beach } from '@/api/types';
-import { Card, EmptyState, ErrorState, ListItem, Loading } from '@/components/ui';
-import { districtLabel, errorMessage } from '@/lib/domain';
+import { Card, EmptyState, ErrorState, ListItem, Loading, OfflineNotice } from '@/components/ui';
+import { useDebounced } from '@/hooks/useDebounced';
+import { usePullToRefresh } from '@/hooks/useRefresh';
+import { districtLabel } from '@/lib/domain';
 import { colors, palette, radius, spacing } from '@/lib/theme';
 
-const PAGE_SIZE = 20;
-
 export default function BeachesScreen() {
-  const [items, setItems] = useState<Beach[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const [q, setQ] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const requestId = useRef(0);
-
-  useEffect(() => {
-    const t = setTimeout(() => setQ(search.trim()), 350);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  const load = useCallback(
-    async (nextPage: number, mode: 'initial' | 'refresh' | 'more') => {
-      const id = ++requestId.current;
-      if (mode === 'initial') setLoading(true);
-      if (mode === 'refresh') setRefreshing(true);
-      if (mode === 'more') setLoadingMore(true);
-      setError(null);
-      try {
-        const result = await listBeaches({ page: nextPage, pageSize: PAGE_SIZE, q: q || undefined });
-        if (id !== requestId.current) return;
-        setItems((prev) => (nextPage === 1 ? result.items : [...prev, ...result.items]));
-        setTotal(result.total);
-        setPage(nextPage);
-      } catch (e) {
-        if (id === requestId.current) setError(errorMessage(e));
-      } finally {
-        if (id === requestId.current) {
-          setLoading(false);
-          setRefreshing(false);
-          setLoadingMore(false);
-        }
-      }
-    },
-    [q],
-  );
-
-  useEffect(() => {
-    void load(1, 'initial');
-  }, [load]);
+  const q = useDebounced(search.trim());
+  const { data, error, isPending, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useBeaches(q || undefined);
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   // Abrir a praia na app de mapas do dispositivo.
   function openInMaps(b: Beach) {
@@ -77,22 +36,29 @@ export default function BeachesScreen() {
           />
         </View>
       </View>
-      {loading ? (
+      {isPending ? (
         <Loading />
-      ) : error && items.length === 0 ? (
-        <ErrorState message={error} onRetry={() => load(1, 'initial')} />
+      ) : !data ? (
+        <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <FlatList
-          data={items}
+          data={data.items}
           keyExtractor={(b) => b.id}
           contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(1, 'refresh')} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           onEndReachedThreshold={0.4}
           onEndReached={() => {
-            if (items.length < total && !loadingMore) void load(page + 1, 'more');
+            if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
           }}
-          ListEmptyComponent={<EmptyState icon="umbrella-outline" title="Nenhuma praia encontrada" />}
-          ListFooterComponent={loadingMore ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
+          ListHeaderComponent={<OfflineNotice />}
+          ListEmptyComponent={
+            q ? (
+              <EmptyState icon="search-outline" title="Nenhuma praia encontrada" message="Experimenta outro nome ou concelho." />
+            ) : (
+              <EmptyState icon="umbrella-outline" title="Ainda não há praias" />
+            )
+          }
+          ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
           renderItem={({ item, index }) => (
             <ListItem index={index}>
               <Card style={styles.row}>

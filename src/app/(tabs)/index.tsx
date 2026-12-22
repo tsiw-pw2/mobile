@@ -1,59 +1,43 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
-import { getPublicMap } from '@/api/services';
-import type { MapPin } from '@/api/types';
+import { keys, usePublicMap } from '@/api/queries';
 import CampaignMap from '@/components/CampaignMap';
-import { Badge, Button, Card, ErrorState, InfoRow, Loading } from '@/components/ui';
+import { Badge, Button, Card, ErrorState, InfoRow, Loading, OfflineNotice } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useRefreshOnFocus } from '@/hooks/useRefresh';
 import { openLogin } from '@/lib/authRedirect';
-import { errorMessage, formatDate, statusInfo } from '@/lib/domain';
+import { formatDate, statusInfo } from '@/lib/domain';
 import { SPRING_SNAPPY } from '@/lib/motion';
 import { colors, spacing } from '@/lib/theme';
 
 export default function MapScreen() {
   const { profile } = useAuth();
   const signedIn = profile != null;
-  const [pins, setPins] = useState<MapPin[]>([]);
-  const [selected, setSelected] = useState<MapPin | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: pins, error, isPending, refetch } = usePublicMap();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  useRefreshOnFocus(keys.publicMap);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const items = await getPublicMap();
-      setPins(items);
-      setSelected(items[0] ?? null);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  if (isPending) return <Loading />;
+  if (!pins) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (loading) return <Loading />;
-  if (error) return <ErrorState message={error} onRetry={load} />;
-
+  // Sem escolha (ou se a praia escolhida saiu do mapa), mostramos a primeira.
+  const selected = pins.find((p) => p.beachId === selectedId) ?? pins[0] ?? null;
   const status = selected ? statusInfo(selected.status) : null;
   const location = selected ? [selected.municipality, selected.district].filter(Boolean).join(', ') : '';
 
   return (
     <View style={{ flex: 1 }}>
-      <CampaignMap pins={pins} selectedId={selected?.beachId ?? null} onSelect={setSelected} />
+      <CampaignMap pins={pins} selectedId={selected?.beachId ?? null} onSelect={(pin) => setSelectedId(pin.beachId)} />
 
       <View style={styles.overlay} pointerEvents="box-none">
         <View style={styles.counter}>
           <Text style={styles.counterText}>
             {pins.length} {pins.length === 1 ? 'praia com campanha ativa' : 'praias com campanhas ativas'}
           </Text>
+          <OfflineNotice />
         </View>
 
         {selected && status ? (

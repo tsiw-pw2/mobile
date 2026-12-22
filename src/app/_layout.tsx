@@ -4,6 +4,7 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import * as Haptics from 'expo-haptics';
 import { router, Stack, usePathname } from 'expo-router';
@@ -11,11 +12,12 @@ import { useEffect } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
 import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { queryClient } from '@/api/queryClient';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { useTwist } from '@/hooks/useTwist';
 import { consumePendingRedirect } from '@/lib/authRedirect';
 import { canManage } from '@/lib/domain';
-import { TrayProvider } from '@/components/Tray';
+import { TrayProvider, useTray } from '@/components/Tray';
 import { BrandSplash } from '@/components/BrandSplash';
 import { colors, fonts, palette } from '@/lib/theme';
 
@@ -60,6 +62,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     <>
       <TwistToPresence enabled={signedIn} />
       <AfterLoginRedirect signedIn={signedIn} />
+      <SessionExpiredNotice />
       <Navigator signedIn={signedIn} />
     </>
   );
@@ -88,6 +91,20 @@ function AfterLoginRedirect({ signedIn }: { signedIn: boolean }) {
     const target = consumePendingRedirect();
     if (target) router.push(target);
   }, [signedIn, onAuthPage]);
+  return null;
+}
+
+// Sessão recusada pela API: explicar porque é que a conta fechou e levar ao login.
+function SessionExpiredNotice() {
+  const { sessionExpired, clearSessionExpired } = useAuth();
+  const tray = useTray();
+  useEffect(() => {
+    if (!sessionExpired) return;
+    clearSessionExpired();
+    void tray
+      .warn({ title: 'A tua sessão terminou', message: 'Inicia sessão novamente para continuares.' })
+      .then(() => router.push('/login'));
+  }, [sessionExpired, clearSessionExpired, tray]);
   return null;
 }
 
@@ -137,13 +154,15 @@ export default function RootLayout() {
   const fontsReady = fontsLoaded || fontError != null;
 
   return (
-    <AuthProvider>
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <TrayProvider>
-          <RootNavigator fontsReady={fontsReady} />
-        </TrayProvider>
-        <SplashGate fontsReady={fontsReady} />
-      </View>
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
+          <TrayProvider>
+            <RootNavigator fontsReady={fontsReady} />
+          </TrayProvider>
+          <SplashGate fontsReady={fontsReady} />
+        </View>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

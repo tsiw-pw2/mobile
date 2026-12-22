@@ -1,10 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, loadStoredToken, setSessionExpiredHandler, setToken } from '@/api/client';
+import { clearAccountData, keys } from '@/api/queries';
+import { queryClient } from '@/api/queryClient';
 import * as services from '@/api/services';
 import type { Profile } from '@/api/types';
 
 type AuthState = {
   ready: boolean;
+  // A sessão acabou sem ser o utilizador a sair (token recusado): a app avisa e pede novo login.
+  sessionExpired: boolean;
+  clearSessionExpired: () => void;
   profile: Profile | null;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string, birthDate: string) => Promise<void>;
@@ -21,11 +26,17 @@ function isSessionRejected(e: unknown): boolean {
   return e instanceof ApiError && [401, 403, 404].includes(e.status);
 }
 
+// O perfil decide se há sessão: pedimo-lo sempre de novo, sem repetir em silêncio.
+function fetchProfile(): Promise<Profile> {
+  return queryClient.fetchQuery({ queryKey: keys.profile, queryFn: services.getProfile, staleTime: 0, retry: false });
+}
+
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   // Há um token guardado, mas a API ainda não respondeu para o validar.
   const [restorePending, setRestorePending] = useState(false);
 
@@ -36,7 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const token = await loadStoredToken();
       if (token) {
         try {
-          const me = await services.getProfile();
+          const me = await fetchProfile();
           if (!cancelled) setProfile(me);
         } catch (e) {
           // Sem rede, o token fica guardado e voltamos a tentar; só o apagamos se a API o recusar.
@@ -58,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     const retry = async () => {
       try {
-        const me = await services.getProfile();
+        const me = await fetchProfile();
         if (cancelled) return;
         setProfile(me);
         setRestorePending(false);
@@ -79,21 +90,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [restorePending, profile]);
 
-  useEffect(() => {
-    setSessionExpiredHandler(() => setProfile(null));
-    return () => setSessionExpiredHandler(null);
+  // Fechar a sessão local e largar os dados da conta que saiu.
+  const endSession = useCallback((expired: boolean) => {
+    setProfile(null);
+    setSessionExpired(expired);
+    clearAccountData(queryClient);
   }, []);
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => endSession(true));
+    return () => setSessionExpiredHandler(null);
+  }, [endSession]);
+
+  const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     setRestorePending(false);
+    setSessionExpired(false);
     await services.login(email, password);
-    setProfile(await services.getProfile());
+    // Outra vez ao entrar: ecrãs ainda abertos ao sair podem ter deixado dados da conta anterior.
+    clearAccountData(queryClient);
+    setProfile(await fetchProfile());
   }, []);
 
   const signUp = useCallback(async (name: string, email: string, password: string, birthDate: string) => {
     setRestorePending(false);
+    setSessionExpired(false);
     await services.register(name, email, password, birthDate);
-    setProfile(await services.getProfile());
+    clearAccountData(queryClient);
+    setProfile(await fetchProfile());
   }, []);
 
   const signOut = useCallback(async () => {
@@ -102,16 +127,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Mesmo sem resposta da API, a sessão local é terminada.
     }
-    setProfile(null);
-  }, []);
+    endSession(false);
+  }, [endSession]);
 
   const refreshProfile = useCallback(async () => {
-    setProfile(await services.getProfile());
+    setProfile(await fetchProfile());
   }, []);
 
   const value = useMemo(
-    () => ({ ready, profile, signIn, signUp, signOut, refreshProfile, setProfile }),
-    [ready, profile, signIn, signUp, signOut, refreshProfile],
+    () => ({ ready, sessionExpired, clearSessionExpired, profile, signIn, signUp, signOut, refreshProfile, setProfile }),
+    [ready, sessionExpired, clearSessionExpired, profile, signIn, signUp, signOut, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
