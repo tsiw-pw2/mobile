@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleS
 import { Text, TextInput } from '@/components/Text';
 import { listBeaches } from '@/api/services';
 import type { Beach } from '@/api/types';
-import { Card, EmptyState, ErrorState, Loading } from '@/components/ui';
+import { Card, EmptyState, ErrorState, ListItem, Loading } from '@/components/ui';
 import { districtLabel, errorMessage } from '@/lib/domain';
 import { colors, palette, radius, spacing } from '@/lib/theme';
 
@@ -93,21 +93,23 @@ export default function BeachesScreen() {
           }}
           ListEmptyComponent={<EmptyState icon="umbrella-outline" title="Nenhuma praia encontrada" />}
           ListFooterComponent={loadingMore ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
-          renderItem={({ item }) => (
-            <Card style={styles.row}>
-              <View style={styles.icon}>
-                <Ionicons name="umbrella-outline" size={18} color={palette.neutral700} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{item.name}</Text>
-                <Text style={styles.sub}>
-                  {item.municipality} · {districtLabel(item.district)}
-                </Text>
-              </View>
-              <Pressable onPress={() => openInMaps(item)} hitSlop={10} accessibilityLabel="Abrir no mapa">
-                <Ionicons name="navigate-outline" size={22} color={colors.primary} />
-              </Pressable>
-            </Card>
+          renderItem={({ item, index }) => (
+            <ListItem index={index}>
+              <Card style={styles.row}>
+                <View style={styles.icon}>
+                  <Ionicons name="umbrella-outline" size={18} color={palette.neutral700} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>{item.name}</Text>
+                  <Text style={styles.sub}>
+                    {item.municipality} · {districtLabel(item.district)}
+                  </Text>
+                </View>
+                <Pressable onPress={() => openInMaps(item)} hitSlop={10} accessibilityLabel="Abrir no mapa">
+                  <Ionicons name="navigate-outline" size={22} color={colors.primary} />
+                </Pressable>
+              </Card>
+            </ListItem>
           )}
         />
       )}

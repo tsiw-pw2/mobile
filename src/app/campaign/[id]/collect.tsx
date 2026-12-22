@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 're
 import { Text } from '@/components/Text';
 import * as api from '@/api/services';
 import type { CampaignBeach, WasteItem } from '@/api/types';
-import { Button, Chip, ErrorState, Field, Loading } from '@/components/ui';
+import { Button, Chip, EmptyState, ErrorState, Field, Loading } from '@/components/ui';
 import { errorMessage } from '@/lib/domain';
 import { colors, spacing } from '@/lib/theme';
 
@@ -13,6 +13,7 @@ export default function CollectScreen() {
   const [beaches, setBeaches] = useState<CampaignBeach[]>([]);
   const [wasteItems, setWasteItems] = useState<WasteItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [allowed, setAllowed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [beachId, setBeachId] = useState<string | null>(null);
@@ -27,6 +28,7 @@ export default function CollectScreen() {
     setLoadError(null);
     try {
       const [campaign, waste] = await Promise.all([api.getCampaign(id), api.listWasteItems()]);
+      setAllowed(campaign.permissions.manage);
       setBeaches(campaign.beaches);
       setWasteItems(waste.items);
       if (campaign.beaches.length === 1) setBeachId(campaign.beaches[0].id);
@@ -72,6 +74,15 @@ export default function CollectScreen() {
 
   if (loading) return <Loading />;
   if (loadError) return <ErrorState message={loadError} onRetry={load} />;
+  if (!allowed) {
+    return (
+      <EmptyState
+        icon="lock-closed-outline"
+        title="Sem permissão"
+        message="Só o organizador desta campanha ou um administrador pode registar recolhas."
+      />
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -106,7 +117,7 @@ export default function CollectScreen() {
               onChangeText={setWeight}
               keyboardType="decimal-pad"
               placeholder="Opcional"
-              hint="Sem peso, a API estima-o."
+              hint="Sem peso, é calculada uma estimativa."
             />
           </View>
         </View>

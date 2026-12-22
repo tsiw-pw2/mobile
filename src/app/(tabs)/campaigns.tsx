@@ -1,16 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
 import { listCampaigns, type CampaignScope } from '@/api/services';
 import type { CampaignListItem, CampaignStatusKey } from '@/api/types';
-import { Badge, Card, Chip, EmptyState, ErrorState, InfoRow, Loading } from '@/components/ui';
+import { PresenceButton } from '@/components/PresenceButton';
+import { useTray } from '@/components/Tray';
+import { Badge, Card, Chip, EmptyState, ErrorState, InfoRow, ListItem, Loading } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { CAMPAIGN_STATUSES, canManage, errorMessage, statusInfo } from '@/lib/domain';
-import { colors, radius, spacing } from '@/lib/theme';
+import { colors, radius, spacing, tones } from '@/lib/theme';
 
 const PAGE_SIZE = 10;
+const ALL_STATUSES = 'all';
+// Versões curtas para o filtro caber numa linha.
+const SHORT_STATUS: Partial<Record<CampaignStatusKey, string>> = {
+  aberta_inscricoes: 'Abertas',
+  encerrada_inscricoes: 'Encerradas',
+};
 
 const SCOPES: { key: CampaignScope; label: string }[] = [
   { key: 'all', label: 'Todas' },
@@ -19,6 +27,7 @@ const SCOPES: { key: CampaignScope; label: string }[] = [
 
 export default function CampaignsScreen() {
   const { profile } = useAuth();
+  const tray = useTray();
   const navigation = useNavigation();
   const [items, setItems] = useState<CampaignListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -33,16 +42,23 @@ export default function CampaignsScreen() {
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
 
-  // Botão "Nova campanha" no cabeçalho para organizadores e administradores.
+  // Organizadores e administradores têm também o botão "Nova campanha" no cabeçalho.
   useLayoutEffect(() => {
+    if (!canManage(profile)) return;
     navigation.setOptions({
-      headerRight: canManage(profile)
-        ? () => (
-            <Pressable onPress={() => router.push('/campaign/new')} hitSlop={10} style={{ marginRight: spacing.lg }}>
-              <Ionicons name="add-circle" size={28} color={colors.primary} />
-            </Pressable>
-          )
-        : undefined,
+      headerRight: () => (
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => router.push('/campaign/new')}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Nova campanha"
+          >
+            <Ionicons name="add-circle" size={28} color={colors.primary} />
+          </Pressable>
+          <PresenceButton />
+        </View>
+      ),
     });
   }, [navigation, profile]);
 
@@ -92,6 +108,18 @@ export default function CampaignsScreen() {
 
   const hasMore = items.length < total;
 
+  function chooseStatus() {
+    tray.choose({
+      title: 'Estado da campanha',
+      selected: status ?? ALL_STATUSES,
+      choices: [
+        { key: ALL_STATUSES, label: 'Todos os estados' },
+        ...CAMPAIGN_STATUSES.map((s) => ({ key: s.key, label: s.label, color: tones[s.tone].fg })),
+      ],
+      onSelect: (key) => setStatus(CAMPAIGN_STATUSES.find((s) => s.key === key)?.key ?? null),
+    });
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.filters}>
@@ -107,20 +135,14 @@ export default function CampaignsScreen() {
             clearButtonMode="while-editing"
           />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        <View style={styles.chips}>
           {SCOPES.map((s) => (
             <Chip key={s.key} label={s.label} selected={scope === s.key} onPress={() => setScope(s.key)} />
           ))}
-          <View style={styles.divider} />
-          {CAMPAIGN_STATUSES.map((s) => (
-            <Chip
-              key={s.key}
-              label={s.label}
-              selected={status === s.key}
-              onPress={() => setStatus((cur) => (cur === s.key ? null : s.key))}
-            />
-          ))}
-        </ScrollView>
+          <View style={styles.statusFilter}>
+            <Chip label={status ? (SHORT_STATUS[status] ?? statusInfo(status).label) : 'Estado'} selected={status != null} onPress={chooseStatus} dropdown />
+          </View>
+        </View>
       </View>
 
       {loading ? (
@@ -142,7 +164,11 @@ export default function CampaignsScreen() {
             <EmptyState icon="search-outline" title="Sem resultados" message="Experimenta mudar os filtros." />
           }
           ListFooterComponent={loadingMore ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
-          renderItem={({ item }) => <CampaignCard item={item} />}
+          renderItem={({ item, index }) => (
+            <ListItem index={index}>
+              <CampaignCard item={item} />
+            </ListItem>
+          )}
         />
       )}
     </View>
@@ -163,6 +189,7 @@ function CampaignCard({ item }: { item: CampaignListItem }) {
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   filters: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, paddingTop: spacing.md },
   searchBox: {
     flexDirection: 'row',
@@ -176,8 +203,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 16, color: colors.text },
-  chips: { gap: spacing.sm, padding: spacing.md, paddingHorizontal: spacing.lg },
-  divider: { width: 1, backgroundColor: colors.border, marginHorizontal: 2 },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  statusFilter: { flex: 1, alignItems: 'flex-end' },
   list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   count: { color: colors.muted, fontSize: 13 },
   cardTitle: { fontSize: 17, fontWeight: '600', color: colors.text, marginTop: spacing.sm, marginBottom: 2 },

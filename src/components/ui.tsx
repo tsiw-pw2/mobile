@@ -2,15 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   View,
   type StyleProp,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { PressableScale } from '@/components/PressableScale';
 import { Text, TextInput } from '@/components/Text';
 import { initials } from '@/lib/domain';
+import { SPRING_SNAPPY, STAGGER_MS } from '@/lib/motion';
 import { gradients, palette, radius, shadows, spacing, tones, type Tone } from '@/lib/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -42,38 +44,40 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
   const isDisabled = disabled || loading;
   const onDark = variant === 'primary' || variant === 'danger';
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       onPress={onPress}
       disabled={isDisabled}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         small && styles.buttonSmall,
         { backgroundImage: v.backgroundImage, boxShadow: v.boxShadow },
-        pressed && styles.buttonPressed,
         isDisabled && { opacity: 0.6 },
         style,
       ]}
     >
+      {/* O texto fica sempre no sítio para o botão não mudar de largura ao carregar. */}
+      <View style={[styles.buttonContent, loading && { opacity: 0 }]}>
+        {icon ? <Ionicons name={icon} size={small ? 15 : 17} color={v.fg} /> : null}
+        <Text
+          style={[
+            styles.buttonText,
+            small && styles.buttonTextSmall,
+            { color: v.fg },
+            onDark && styles.buttonTextOnDark,
+          ]}
+        >
+          {title}
+        </Text>
+      </View>
       {loading ? (
-        <ActivityIndicator color={v.fg} />
-      ) : (
-        <>
-          {icon ? <Ionicons name={icon} size={small ? 15 : 17} color={v.fg} /> : null}
-          <Text
-            style={[
-              styles.buttonText,
-              small && styles.buttonTextSmall,
-              { color: v.fg },
-              onDark && styles.buttonTextOnDark,
-            ]}
-          >
-            {title}
-          </Text>
-        </>
-      )}
-    </Pressable>
+        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)} style={styles.buttonSpinner}>
+          <ActivityIndicator color={v.fg} />
+        </Animated.View>
+      ) : null}
+    </PressableScale>
   );
 }
 
@@ -135,12 +139,31 @@ export function Field({ label, error, hint, required, optional, style, onFocus, 
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
   if (onPress) {
     return (
-      <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed, style]}>
+      <PressableScale onPress={onPress} accessibilityRole="button" pressedScale={0.98} style={[styles.card, style]}>
         {children}
-      </Pressable>
+      </PressableScale>
     );
   }
   return <View style={[styles.card, style]}>{children}</View>;
+}
+
+// --- Entrada em cascata dos itens de uma lista ---
+
+const MAX_STAGGERED = 6;
+
+export function ListItem({ index, children }: { index: number; children: ReactNode }) {
+  // Só os primeiros (os que se veem ao abrir) animam; os restantes aparecem logo ao fazer scroll.
+  if (index >= MAX_STAGGERED) return <View>{children}</View>;
+  return (
+    <Animated.View
+      entering={FadeInDown.springify()
+        .damping(SPRING_SNAPPY.damping)
+        .stiffness(SPRING_SNAPPY.stiffness)
+        .delay(index * STAGGER_MS)}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 // --- Etiqueta colorida (tableValueBadge.ts) ---
@@ -156,16 +179,17 @@ export function Badge({ label, tone = 'neutral', style }: { label: string; tone?
 
 // --- Chip selecionável (filtros) ---
 
-export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+export function Chip({ label, selected, onPress, dropdown }: { label: string; selected: boolean; onPress: () => void; dropdown?: boolean }) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.chip, selected ? styles.chipSelected : styles.chipIdle, pressed && styles.buttonPressed]}
+      style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
     >
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
+      {dropdown ? <Ionicons name="chevron-down" size={14} color={selected ? palette.white : palette.neutral500} /> : null}
+    </PressableScale>
   );
 }
 
@@ -254,7 +278,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   buttonSmall: { minHeight: 36 },
-  buttonPressed: { opacity: 0.9, transform: [{ scale: 0.97 }] },
+  buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  buttonSpinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   buttonTextSmall: { fontSize: 14 },
   buttonTextOnDark: { textShadowColor: 'rgba(0, 0, 0, 0.25)', textShadowOffset: { width: 0, height: 0.5 }, textShadowRadius: 1 },
@@ -281,10 +306,9 @@ const styles = StyleSheet.create({
     boxShadow: shadows.card,
     padding: spacing.lg,
   },
-  cardPressed: { backgroundColor: palette.neutral50 },
   badge: { alignSelf: 'flex-start', borderRadius: radius.xs, paddingHorizontal: 4, paddingVertical: 2 },
   badgeText: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
-  chip: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: 7 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: 7 },
   chipIdle: { backgroundImage: gradients.secondary, boxShadow: shadows.btnSecondary },
   chipSelected: { backgroundColor: palette.neutral950, boxShadow: shadows.navActive },
   chipText: { fontSize: 14, lineHeight: 20, color: palette.neutral700, fontWeight: '600' },

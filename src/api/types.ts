@@ -78,6 +78,15 @@ export type ViewerRegistration = {
   attendance: boolean | null;
 };
 
+// O que o utilizador atual pode ver e fazer na campanha, segundo os `links` da API.
+export type CampaignPermissions = {
+  manage: boolean; // editar, registar recolhas, moderar comentários e validar presenças
+  remove: boolean;
+  registrations: boolean;
+  comments: boolean;
+  collections: boolean;
+};
+
 export type CampaignDetails = {
   id: string;
   title: string;
@@ -94,6 +103,7 @@ export type CampaignDetails = {
   metrics: CampaignMetrics;
   viewerCanPostComment: boolean;
   viewerRegistration: ViewerRegistration | null;
+  permissions: CampaignPermissions;
 };
 
 export type Registration = {

@@ -1,10 +1,12 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
 import * as api from '@/api/services';
 import type { CampaignDetails, CampaignStatusKey } from '@/api/types';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { CampaignTabs } from '@/components/CampaignTabs';
+import { useTray } from '@/components/Tray';
 import { Badge, Button, Card, Chip, ErrorState, InfoRow, Loading, SectionTitle } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -16,23 +18,14 @@ import {
   formatKg,
   registrationStatusTone,
   registrationStatusLabel,
-  roleOf,
   statusInfo,
 } from '@/lib/domain';
 import { colors, palette, radius, shadows, spacing } from '@/lib/theme';
 
-function confirm(title: string, message: string, confirmLabel: string, destructive = false): Promise<boolean> {
-  return new Promise((resolve) => {
-    Alert.alert(title, message, [
-      { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
-      { text: confirmLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
-    ]);
-  });
-}
-
 export default function CampaignScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
+  const tray = useTray();
   const [campaign, setCampaign] = useState<CampaignDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -67,69 +60,76 @@ export default function CampaignScreen() {
   if (loading) return <Loading />;
   if (error || !campaign) return <ErrorState message={error ?? 'Campanha não encontrada.'} onRetry={() => load()} />;
 
-  const role = roleOf(profile);
   const isOrganizer = campaign.organizer?.id === profile?.id;
-  const isManager = role === 'admin' || isOrganizer;
+  const { permissions } = campaign;
   const reg = campaign.viewerRegistration;
   const hasActiveRegistration = reg != null && reg.status !== 2;
-  const canRecord = role === 'admin' || isOrganizer || reg?.status === 1;
   const status = statusInfo(campaign.editStatus);
   const blockMessage = enrollmentBlockMessage(profile);
   const canEnroll =
     !isOrganizer && !hasActiveRegistration && ENROLLABLE_STATUSES.has(campaign.editStatus) && !blockMessage;
 
-  async function run(action: () => Promise<unknown>, success?: string) {
-    setBusy(true);
-    try {
-      await action();
-      if (success) Alert.alert('Feito', success);
-      await load();
-    } catch (e) {
-      Alert.alert('Erro', errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleEnroll() {
     setBusy(true);
     try {
       const registration = await api.enroll(campaign!.id);
-      Alert.alert(
-        'Inscrição feita',
-        registration.status === 1 ? 'Estás inscrito nesta campanha.' : 'O organizador vai confirmar a tua inscrição.',
-      );
       await load();
+      void tray.success({
+        title: 'Inscrição feita',
+        message: registration.status === 1 ? 'Estás inscrito nesta campanha.' : 'O organizador vai confirmar a tua inscrição.',
+      });
     } catch (e) {
-      Alert.alert('Erro', errorMessage(e));
+      tray.error(e);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleCancelRegistration() {
+  function handleCancelRegistration() {
     if (!reg) return;
-    if (!(await confirm('Cancelar inscrição', 'Queres mesmo cancelar a tua inscrição?', 'Cancelar inscrição', true))) return;
-    await run(() => api.patchRegistration(campaign!.id, reg.id, { status: 2 }), 'Inscrição cancelada.');
+    void tray.ask({
+      title: 'Cancelar inscrição?',
+      message: 'Deixas de contar para esta campanha.',
+      icon: 'close-circle-outline',
+      confirmLabel: 'Cancelar inscrição',
+      destructive: true,
+      run: async () => {
+        await api.patchRegistration(campaign!.id, reg.id, { status: 2 });
+        await load();
+        return { title: 'Inscrição cancelada' };
+      },
+    });
   }
 
-  async function handleStatusChange(next: CampaignStatusKey) {
+  function handleStatusChange(next: CampaignStatusKey) {
     if (next === campaign!.editStatus) return;
     const label = statusInfo(next).label;
-    if (!(await confirm('Alterar estado', `Mudar o estado da campanha para «${label}»?`, 'Alterar'))) return;
-    await run(() => api.updateCampaignStatus(campaign!, next));
+    void tray.ask({
+      title: 'Alterar estado?',
+      message: `A campanha passa para «${label}».`,
+      icon: 'swap-horizontal',
+      confirmLabel: 'Alterar',
+      run: async () => {
+        await api.updateCampaignStatus(campaign!, next);
+        await load();
+        return { title: 'Estado alterado', message: label };
+      },
+    });
   }
 
   async function handleDelete() {
-    if (!(await confirm('Eliminar campanha', 'Esta ação não pode ser desfeita.', 'Eliminar', true))) return;
-    setBusy(true);
-    try {
-      await api.deleteCampaign(campaign!.id);
-      router.back();
-    } catch (e) {
-      Alert.alert('Erro', errorMessage(e));
-      setBusy(false);
-    }
+    const deleted = await tray.ask({
+      title: 'Eliminar campanha?',
+      message: 'Esta ação não pode ser desfeita.',
+      icon: 'trash-outline',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+      run: async () => {
+        await api.deleteCampaign(campaign!.id);
+        return { title: 'Campanha eliminada' };
+      },
+    });
+    if (deleted) router.back();
   }
 
   const m = campaign.metrics;
@@ -155,9 +155,9 @@ export default function CampaignScreen() {
       ) : null}
 
       <View style={styles.metrics}>
-        <Metric value={String(m.registrationsCount)} label="Inscritos" />
-        <Metric value={String(m.wasteCollectionsCount)} label="Recolhas" />
-        <Metric value={formatKg(m.totalImpactWeightKg)} label="Recolhido" />
+        <Metric value={m.registrationsCount} label="Inscritos" />
+        <Metric value={m.wasteCollectionsCount} label="Recolhas" />
+        <Metric value={Number(m.totalImpactWeightKg) || 0} format={formatKg} label="Recolhido" />
       </View>
 
       {/* Participação do utilizador */}
@@ -184,7 +184,6 @@ export default function CampaignScreen() {
                 variant="danger"
                 icon="close-circle-outline"
                 onPress={handleCancelRegistration}
-                loading={busy}
                 style={{ marginTop: spacing.md }}
               />
             </>
@@ -210,7 +209,7 @@ export default function CampaignScreen() {
         </Card>
       ) : null}
 
-      {isManager ? (
+      {permissions.manage ? (
         <Button
           title="Validar presenças (ler QR)"
           icon="scan-outline"
@@ -219,7 +218,7 @@ export default function CampaignScreen() {
         />
       ) : null}
 
-      {canRecord ? (
+      {permissions.manage ? (
         <Button
           title="Registar recolha de resíduos"
           icon="trash-bin-outline"
@@ -230,7 +229,7 @@ export default function CampaignScreen() {
       ) : null}
 
       {/* Gestão (organizador / admin) */}
-      {isManager ? (
+      {permissions.manage ? (
         <>
           <SectionTitle>Gerir campanha</SectionTitle>
           <Text style={styles.muted}>Estado</Text>
@@ -244,7 +243,9 @@ export default function CampaignScreen() {
               {m.pendingRegistrationsCount} inscrição(ões) pendente(s) — vê o separador «Inscrições».
             </Text>
           ) : null}
-          <Button title="Eliminar campanha" variant="danger" icon="trash-outline" small onPress={handleDelete} style={{ marginTop: spacing.md, alignSelf: 'flex-start' }} />
+          {permissions.remove ? (
+            <Button title="Eliminar campanha" variant="danger" icon="trash-outline" small onPress={handleDelete} style={{ marginTop: spacing.md, alignSelf: 'flex-start' }} />
+          ) : null}
         </>
       ) : null}
 
@@ -264,16 +265,16 @@ export default function CampaignScreen() {
         </>
       ) : null}
 
-      <CampaignTabs campaign={campaign} isManager={isManager} reloadKey={reloadKey} onChanged={() => load()} />
+      <CampaignTabs campaign={campaign} reloadKey={reloadKey} onChanged={() => load()} />
     </ScrollView>
   );
 }
 
-function Metric({ value, label }: { value: string; label: string }) {
+function Metric({ value, label, format }: { value: number; label: string; format?: (n: number) => string }) {
   return (
     <View style={styles.metric}>
       <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
+      <AnimatedNumber value={value} format={format} style={styles.metricValue} />
     </View>
   );
 }

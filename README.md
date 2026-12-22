@@ -15,7 +15,7 @@ Projeto de Computação Móvel e Ubíqua — TSIW / ESMAD 2026/27.
 | Campanhas | Lista com pesquisa, filtro por estado, "As minhas" e scroll infinito | Todos |
 | Detalhe da campanha | Datas, ponto de encontro, organizador, métricas, praias, resíduos por tipo | Todos |
 | Inscrição | Inscrever-se e cancelar inscrição (idade mínima de 16 anos) | Voluntário |
-| Recolhas | Registar recolhas de resíduos (praia, resíduo, quantidade, peso) e ver o histórico | Inscrito confirmado, organizador, admin |
+| Recolhas | Registar recolhas de resíduos (praia, resíduo, quantidade, peso) e ver o histórico | Organizador, admin (inscritos confirmados só consultam) |
 | Comentários | Comentar campanhas concluídas; ocultar/mostrar comentários | Todos / organizador |
 | Gestão de inscrições | Confirmar, recusar e marcar presença dos voluntários | Organizador, admin |
 | Gestão de campanhas | Criar campanha, mudar estado, eliminar | Organizador, admin |
@@ -69,15 +69,17 @@ cp .env.example .env
 npx expo start
 ```
 
-Configurar `EXPO_PUBLIC_API_URL` no `.env` consoante onde a app corre:
+Em desenvolvimento, deixar `EXPO_PUBLIC_API_URL` vazio: a app descobre o endereço sozinha e continua a
+funcionar quando o computador muda de rede.
 
-| Onde | `EXPO_PUBLIC_API_URL` |
-| ---- | --------------------- |
-| Emulador Android | vazio (usa `http://10.0.2.2:3000`) |
-| Simulador iOS | vazio (usa `http://127.0.0.1:3000`) |
-| Telemóvel com Expo Go | `http://<IP-do-computador>:3000`, ex. `http://192.168.1.20:3000` |
+| Onde | Endereço usado com a variável vazia |
+| ---- | ----------------------------------- |
+| Emulador Android | `http://10.0.2.2:3000` |
+| Simulador iOS | `http://127.0.0.1:3000` |
+| Telemóvel com Expo Go | `http://<IP-do-computador>:3000` (o mesmo IP do Metro) |
 
-O endereço em uso aparece no fundo do ecrã **Perfil**.
+Um APK gerado com o EAS não tem Metro para detetar o IP: usa o endereço definido em `eas.json`.
+
 
 Depois, no terminal do Expo: `a` (Android), `i` (iOS) ou ler o QR code com a app Expo Go.
 

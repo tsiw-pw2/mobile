@@ -1,4 +1,3 @@
-import * as Linking from 'expo-linking';
 import type { CampaignListItem } from '@/api/types';
 
 // --- Conteúdo do QR de presença ---
@@ -26,14 +25,6 @@ export function decodePresence(data: string): PresencePayload | null {
   } catch {
     return null;
   }
-}
-
-// --- Link direto para o ecrã de presença ---
-// Expo Go: exp://<ip>:<porta>/--/presence · build: mariva://presence
-// É este link que o atalho do toque duplo atrás abre.
-
-export function presenceLink(): string {
-  return Linking.createURL('presence');
 }
 
 // --- Campanha mais relevante para mostrar o QR ---

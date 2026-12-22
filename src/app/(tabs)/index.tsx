@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Text } from '@/components/Text';
 import { getPublicMap } from '@/api/services';
 import type { MapPin } from '@/api/types';
@@ -9,6 +10,7 @@ import { Badge, Button, Card, ErrorState, InfoRow, Loading } from '@/components/
 import { useAuth } from '@/context/AuthContext';
 import { openLogin } from '@/lib/authRedirect';
 import { errorMessage, formatDate, statusInfo } from '@/lib/domain';
+import { SPRING_SNAPPY } from '@/lib/motion';
 import { colors, spacing } from '@/lib/theme';
 
 export default function MapScreen() {
@@ -55,38 +57,44 @@ export default function MapScreen() {
         </View>
 
         {selected && status ? (
-          <Card style={styles.sheet}>
-            <Badge label={status.label} tone={status.tone} />
-            <Text style={styles.title}>{selected.title}</Text>
-            <InfoRow icon="location-outline" text={`${selected.beachName}${location ? ` · ${location}` : ''}`} />
-            <InfoRow
-              icon="calendar-outline"
-              text={
-                selected.startDate === selected.endDate
-                  ? formatDate(selected.startDate)
-                  : `${formatDate(selected.startDate)} – ${formatDate(selected.endDate)}`
-              }
-            />
-            {signedIn ? (
-              <Button
-                title="Ver campanha"
-                icon="arrow-forward"
-                onPress={() => router.push(`/campaign/${selected.campaignId}`)}
-                style={{ marginTop: spacing.md }}
+          // A chave muda com a praia: o cartão novo sobe com uma mola.
+          <Animated.View
+            key={selected.beachId}
+            entering={FadeInDown.springify().damping(SPRING_SNAPPY.damping).stiffness(SPRING_SNAPPY.stiffness)}
+          >
+            <Card style={styles.sheet}>
+              <Badge label={status.label} tone={status.tone} />
+              <Text style={styles.title}>{selected.title}</Text>
+              <InfoRow icon="location-outline" text={`${selected.beachName}${location ? ` · ${location}` : ''}`} />
+              <InfoRow
+                icon="calendar-outline"
+                text={
+                  selected.startDate === selected.endDate
+                    ? formatDate(selected.startDate)
+                    : `${formatDate(selected.startDate)} – ${formatDate(selected.endDate)}`
+                }
               />
-            ) : (
-              <>
-                {/* Sem sessão: inscrever-se leva ao login e, depois de entrar, abre a campanha. */}
+              {signedIn ? (
                 <Button
-                  title="Inscrever-me"
-                  icon="hand-left-outline"
-                  onPress={() => openLogin(`/campaign/${selected.campaignId}`)}
+                  title="Ver campanha"
+                  icon="arrow-forward"
+                  onPress={() => router.push(`/campaign/${selected.campaignId}`)}
                   style={{ marginTop: spacing.md }}
                 />
-                <Text style={styles.hint}>Entra na tua conta para te inscreveres nesta campanha.</Text>
-              </>
-            )}
-          </Card>
+              ) : (
+                <>
+                  {/* Sem sessão: inscrever-se leva ao login e, depois de entrar, abre a campanha. */}
+                  <Button
+                    title="Inscrever-me"
+                    icon="hand-left-outline"
+                    onPress={() => openLogin(`/campaign/${selected.campaignId}`)}
+                    style={{ marginTop: spacing.md }}
+                  />
+                  <Text style={styles.hint}>Entra na tua conta para te inscreveres nesta campanha.</Text>
+                </>
+              )}
+            </Card>
+          </Animated.View>
         ) : (
           <Card style={styles.sheet}>
             <Text style={styles.title}>Sem campanhas ativas</Text>

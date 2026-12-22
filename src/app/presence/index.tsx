@@ -3,11 +3,13 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, LinearTransition, SlideInDown, ZoomIn } from 'react-native-reanimated';
 import { ApiError } from '@/api/client';
 import { getCampaign, listCampaigns, patchRegistration } from '@/api/services';
 import type { CampaignDetails, CampaignListItem } from '@/api/types';
 import { QrCode } from '@/components/QrCode';
+import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { Text } from '@/components/Text';
 import { Badge, Button, Card, Chip, EmptyState, ErrorState, Loading } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -19,39 +21,33 @@ import {
   registrationStatusTone,
 } from '@/lib/domain';
 import { decodePresence, encodePresence, sortForPresence, type PresencePayload } from '@/lib/presence';
+import { SPRING_SHEET, SPRING_SNAPPY } from '@/lib/motion';
 import { palette, radius, shadows, spacing } from '@/lib/theme';
 
 type Mode = 'show' | 'scan';
 
-// Ecrã de presença (abre também pelo link direto usado no toque duplo atrás).
+const pop = () => ZoomIn.springify().damping(SPRING_SNAPPY.damping).stiffness(SPRING_SNAPPY.stiffness);
+
+// Ecrã de presença: abre pelo botão do cabeçalho, pelo gesto do pulso ou pelo link mariva://presence.
 // Voluntário: mostra o QR da sua inscrição. Organizador/admin: lê QR codes e marca presença.
 export default function PresenceScreen() {
   const { profile } = useAuth();
   const params = useLocalSearchParams<{ campaign?: string; mode?: Mode }>();
   const manager = canManage(profile);
-  const [mode, setMode] = useState<Mode>(params.mode ?? (manager ? 'scan' : 'show'));
+  const [mode, setMode] = useState<Mode>(manager ? (params.mode ?? 'scan') : 'show');
 
   return (
     <View style={styles.screen}>
       {manager ? (
-        <View style={styles.segmented}>
-          {(
-            [
-              ['scan', 'Ler QR'],
-              ['show', 'O meu QR'],
-            ] as const
-          ).map(([key, label]) => (
-            <Pressable
-              key={key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: mode === key }}
-              onPress={() => setMode(key)}
-              style={[styles.segment, mode === key && styles.segmentActive]}
-            >
-              <Text style={[styles.segmentText, mode === key && styles.segmentTextActive]}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <SegmentedTabs
+          tabs={[
+            { key: 'scan', label: 'Ler QR' },
+            { key: 'show', label: 'O meu QR' },
+          ]}
+          selected={mode}
+          onSelect={setMode}
+          style={{ paddingHorizontal: spacing.lg }}
+        />
       ) : null}
       {mode === 'scan' && manager ? <PresenceScanner /> : <MyPresence preferredCampaignId={params.campaign} />}
     </View>
@@ -109,7 +105,10 @@ function MyPresence({ preferredCampaignId }: { preferredCampaignId?: string }) {
   );
 }
 
-// QR de uma inscrição; consulta a campanha a cada 4 s até a presença ficar confirmada.
+// Com 5 s são 180 pedidos em 15 minutos, bem abaixo do limite da API (1000).
+const PRESENCE_POLL_MS = 5_000;
+
+// QR de uma inscrição; consulta a campanha periodicamente até a presença ficar confirmada.
 function RegistrationQr({ campaignId }: { campaignId: string }) {
   const { profile } = useAuth();
   const [campaign, setCampaign] = useState<CampaignDetails | null>(null);
@@ -124,7 +123,7 @@ function RegistrationQr({ campaignId }: { campaignId: string }) {
         .then((c) => alive && setCampaign(c))
         .catch((e) => alive && setError(errorMessage(e)));
     void load();
-    const id = attended ? null : setInterval(load, 4000);
+    const id = attended ? null : setInterval(load, PRESENCE_POLL_MS);
     return () => {
       alive = false;
       if (id) clearInterval(id);
@@ -150,35 +149,42 @@ function RegistrationQr({ campaignId }: { campaignId: string }) {
   const payload = encodePresence({ c: campaign.id, r: reg.id, n: profile?.name ?? '', t: campaign.title });
 
   return (
-    <Card style={styles.qrCard}>
-      <Text style={styles.qrTitle} numberOfLines={2}>
-        {campaign.title}
-      </Text>
-      <Text style={styles.qrDate}>
-        {campaign.startDate === campaign.endDate
-          ? formatDate(campaign.startDate)
-          : `${formatDate(campaign.startDate)} – ${formatDate(campaign.endDate)}`}
-        {campaign.meetingTime ? ` · ${campaign.meetingTime.slice(0, 5)}` : ''}
-      </Text>
-      <View style={[styles.qrFrame, attended && styles.qrFrameDone]}>
-        <QrCode value={payload} size={232} />
+    <Animated.View entering={FadeInDown.springify().damping(SPRING_SHEET.damping).stiffness(SPRING_SHEET.stiffness)}>
+      <Card style={styles.qrCard}>
+        <Text style={styles.qrTitle} numberOfLines={2}>
+          {campaign.title}
+        </Text>
+        <Text style={styles.qrDate}>
+          {campaign.startDate === campaign.endDate
+            ? formatDate(campaign.startDate)
+            : `${formatDate(campaign.startDate)} – ${formatDate(campaign.endDate)}`}
+          {campaign.meetingTime ? ` · ${campaign.meetingTime.slice(0, 5)}` : ''}
+        </Text>
+        <View style={[styles.qrFrame, attended && styles.qrFrameDone]}>
+          <QrCode value={payload} size={232} />
+          {attended ? (
+            <Animated.View entering={FadeIn.duration(200)} style={styles.qrDoneOverlay}>
+              <Animated.View entering={pop().delay(120)}>
+                <Ionicons name="checkmark-circle" size={96} color={palette.emerald600} />
+              </Animated.View>
+            </Animated.View>
+          ) : null}
+        </View>
         {attended ? (
-          <View style={styles.qrDoneOverlay}>
-            <Ionicons name="checkmark-circle" size={72} color={palette.emerald600} />
-          </View>
+          <Badge label="Presença confirmada" tone="emerald" style={{ alignSelf: 'center' }} />
+        ) : (
+          <Badge label={registrationStatusLabel(reg.status)} tone={registrationStatusTone(reg.status)} style={{ alignSelf: 'center' }} />
+        )}
+        <Text style={styles.qrHint}>
+          {attended
+            ? 'Obrigado por participares! Já podes guardar o telemóvel.'
+            : 'Mostra este código ao organizador no ponto de encontro para validar a tua presença.'}
+        </Text>
+        {!attended && Platform.OS !== 'web' ? (
+          <Text style={styles.qrTip}>Dica: com a app aberta, roda o pulso duas vezes para chegares aqui.</Text>
         ) : null}
-      </View>
-      {attended ? (
-        <Badge label="Presença confirmada" tone="emerald" style={{ alignSelf: 'center' }} />
-      ) : (
-        <Badge label={registrationStatusLabel(reg.status)} tone={registrationStatusTone(reg.status)} style={{ alignSelf: 'center' }} />
-      )}
-      <Text style={styles.qrHint}>
-        {attended
-          ? 'Obrigado por participares! Já podes guardar o telemóvel.'
-          : 'Mostra este código ao organizador no ponto de encontro para validar a tua presença.'}
-      </Text>
-    </Card>
+      </Card>
+    </Animated.View>
   );
 }
 
@@ -260,7 +266,12 @@ function PresenceScanner() {
       </View>
 
       {state ? (
-        <View style={styles.sheet}>
+        // O painel sobe ao ler e muda de altura entre "a validar" e o resultado.
+        <Animated.View
+          entering={SlideInDown.springify().damping(SPRING_SHEET.damping).stiffness(SPRING_SHEET.stiffness)}
+          layout={LinearTransition.springify().damping(SPRING_SHEET.damping).stiffness(SPRING_SHEET.stiffness)}
+          style={styles.sheet}
+        >
           {state.kind === 'saving' ? (
             <>
               <Text style={styles.sheetTitle}>A validar presença…</Text>
@@ -269,7 +280,9 @@ function PresenceScanner() {
           ) : state.kind === 'ok' ? (
             <>
               <View style={styles.sheetRow}>
-                <Ionicons name="checkmark-circle" size={28} color={palette.emerald600} />
+                <Animated.View entering={pop()}>
+                  <Ionicons name="checkmark-circle" size={28} color={palette.emerald600} />
+                </Animated.View>
                 <Text style={styles.sheetTitle}>Presença confirmada</Text>
               </View>
               <Text style={styles.sheetName}>{state.payload.n || 'Voluntário'}</Text>
@@ -278,7 +291,9 @@ function PresenceScanner() {
           ) : (
             <>
               <View style={styles.sheetRow}>
-                <Ionicons name="alert-circle" size={28} color={palette.red600} />
+                <Animated.View entering={pop()}>
+                  <Ionicons name="alert-circle" size={28} color={palette.red600} />
+                </Animated.View>
                 <Text style={styles.sheetTitle}>Não foi possível validar</Text>
               </View>
               <Text style={styles.sheetText}>{state.message}</Text>
@@ -290,7 +305,7 @@ function PresenceScanner() {
               <Button title="Fechar" variant="secondary" onPress={() => router.back()} style={{ flex: 1 }} />
             </View>
           ) : null}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -300,17 +315,6 @@ const CORNER = 28;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.white },
-  segmented: {
-    flexDirection: 'row',
-    gap: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.neutral200,
-    paddingHorizontal: spacing.lg,
-  },
-  segment: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
-  segmentActive: { borderBottomColor: palette.blue500 },
-  segmentText: { fontSize: 14, lineHeight: 20, fontWeight: '500', color: palette.neutral500 },
-  segmentTextActive: { color: palette.neutral950 },
   content: { padding: spacing.lg, paddingBottom: 48, gap: spacing.lg },
   chips: { gap: spacing.sm },
   errorText: { color: palette.red600, textAlign: 'center', marginTop: spacing.xl },
@@ -327,6 +331,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   qrHint: { fontSize: 14, lineHeight: 20, color: palette.neutral600, textAlign: 'center', maxWidth: 300 },
+  qrTip: { fontSize: 13, lineHeight: 18, color: palette.neutral500, textAlign: 'center', maxWidth: 300 },
   permission: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.sm },
   permissionTitle: { fontSize: 16, fontWeight: '600', color: palette.neutral950 },
   permissionText: { fontSize: 14, lineHeight: 20, color: palette.neutral600, textAlign: 'center' },
@@ -354,8 +359,9 @@ const styles = StyleSheet.create({
     right: spacing.md,
     bottom: spacing.xl,
     backgroundColor: palette.white,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
+    borderRadius: 32,
+    borderCurve: 'continuous',
+    padding: spacing.xl,
     gap: 6,
     boxShadow: shadows.card,
   },

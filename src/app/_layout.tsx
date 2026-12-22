@@ -14,6 +14,8 @@ import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { useTwist } from '@/hooks/useTwist';
 import { consumePendingRedirect } from '@/lib/authRedirect';
+import { canManage } from '@/lib/domain';
+import { TrayProvider } from '@/components/Tray';
 import { BrandSplash } from '@/components/BrandSplash';
 import { colors, fonts, palette } from '@/lib/theme';
 
@@ -90,6 +92,7 @@ function AfterLoginRedirect({ signedIn }: { signedIn: boolean }) {
 }
 
 function Navigator({ signedIn }: { signedIn: boolean }) {
+  const { profile } = useAuth();
   const pathname = usePathname();
   const onPublicPage = pathname === '/login' || pathname === '/register';
   return (
@@ -111,11 +114,12 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="campaign/[id]/index" options={{ title: 'Campanha' }} />
           <Stack.Screen name="campaign/[id]/collect" options={{ ...lightHeader, title: 'Registar recolha', presentation: 'modal' }} />
-          <Stack.Screen name="campaign/new" options={{ ...lightHeader, title: 'Nova campanha', presentation: 'modal' }} />
+          <Stack.Protected guard={canManage(profile)}>
+            <Stack.Screen name="campaign/new" options={{ ...lightHeader, title: 'Nova campanha', presentation: 'modal' }} />
+          </Stack.Protected>
           <Stack.Screen name="profile/edit" options={{ title: 'Editar perfil' }} />
           <Stack.Screen name="profile/password" options={{ title: 'Alterar palavra-passe' }} />
           <Stack.Screen name="presence/index" options={{ title: 'Presença' }} />
-          <Stack.Screen name="presence/setup" options={{ title: 'Toque duplo atrás' }} />
         </Stack.Protected>
       </Stack>
     </>
@@ -135,7 +139,9 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <RootNavigator fontsReady={fontsReady} />
+        <TrayProvider>
+          <RootNavigator fontsReady={fontsReady} />
+        </TrayProvider>
         <SplashGate fontsReady={fontsReady} />
       </View>
     </AuthProvider>

@@ -6,7 +6,7 @@ import type { Paginated } from './types';
 const TOKEN_KEY = 'mariva.accessToken';
 
 export const NETWORK_ERROR_MESSAGE =
-  'Não foi possível ligar à API. Confirma que está a correr e que o endereço está correto.';
+  'Não foi possível ligar. Verifica a tua ligação à internet e tenta outra vez.';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -90,17 +90,29 @@ async function rawFetch(path: string, options: RequestOptions): Promise<Response
 }
 
 // Renovar o JWT via PATCH /sessions/current (cookie refresh_token).
-async function tryRefreshToken(): Promise<boolean> {
-  try {
-    const res = await rawFetch('/sessions/current', { method: 'PATCH', auth: false });
-    if (!res.ok) return false;
-    const body = (await res.json()) as { token?: string };
-    if (typeof body.token !== 'string' || body.token.length === 0) return false;
-    await setToken(body.token);
-    return true;
-  } catch {
-    return false;
+// Devolve false só quando a API recusa a renovação (a sessão terminou mesmo). Falhas temporárias
+// (sem rede, limite de pedidos, erro do servidor) são lançadas, para não apagar uma sessão válida.
+async function requestNewToken(): Promise<boolean> {
+  const res = await rawFetch('/sessions/current', { method: 'PATCH', auth: false });
+  if (res.status === 429 || res.status >= 500) {
+    throw new ApiError(res.status, 'Não foi possível renovar a sessão. Tenta outra vez.');
   }
+  if (!res.ok) return false;
+  const body = (await parseBody(res)) as { token?: unknown } | null;
+  if (typeof body?.token !== 'string' || body.token.length === 0) return false;
+  await setToken(body.token);
+  return true;
+}
+
+// A API troca o refresh token a cada renovação: pedidos em paralelo têm de partilhar a mesma,
+// senão o segundo usaria um cookie já revogado e terminava a sessão.
+let pendingRefresh: Promise<boolean> | null = null;
+
+function tryRefreshToken(): Promise<boolean> {
+  pendingRefresh ??= requestNewToken().finally(() => {
+    pendingRefresh = null;
+  });
+  return pendingRefresh;
 }
 
 async function parseBody(res: Response): Promise<unknown> {

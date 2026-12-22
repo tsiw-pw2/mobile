@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { Text } from '@/components/Text';
 import { getDashboard } from '@/api/services';
 import type { DashboardOverview, KeyValueRow } from '@/api/types';
@@ -132,7 +133,7 @@ function Metric({ value, label }: { value: number; label: string }) {
   return (
     <View style={styles.metric}>
       <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
+      <AnimatedNumber value={value} style={styles.metricValue} />
     </View>
   );
 }

@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, View, type ColorValue } from 'react-native';
 import { BeachesIcon, CampaignsIcon, DashboardIcon, MapIcon, SettingsIcon } from '@/components/NavIcons';
 import { Text } from '@/components/Text';
+import { PresenceButton } from '@/components/PresenceButton';
 import { LogoMark } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { openLogin } from '@/lib/authRedirect';
@@ -36,14 +37,16 @@ export default function TabsLayout() {
             <LogoMark size={26} />
           </View>
         ),
-        // Sem sessão: botão para entrar no canto do cabeçalho.
+        // Com sessão: atalho para a presença. Sem sessão: botão para entrar.
         headerRight: signedIn
-          ? undefined
+          ? () => <PresenceButton />
           : () => (
               <Pressable onPress={() => openLogin()} hitSlop={10} style={styles.signIn} accessibilityRole="button">
                 <Text style={styles.signInText}>Entrar</Text>
               </Pressable>
             ),
+        // O ecrã novo entra do lado do separador escolhido.
+        animation: 'shift',
         tabBarShowLabel: false,
         tabBarActiveTintColor: palette.white,
         tabBarInactiveTintColor: colors.chromeMuted,

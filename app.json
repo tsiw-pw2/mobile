@@ -14,7 +14,7 @@
           "NSAllowsArbitraryLoads": true,
           "NSAllowsLocalNetworking": true
         },
-        "NSLocalNetworkUsageDescription": "A Mariva liga-se à API no computador da rede local durante os testes."
+        "NSLocalNetworkUsageDescription": "A Mariva precisa de acesso à rede para carregar as campanhas."
       }
     },
     "android": {

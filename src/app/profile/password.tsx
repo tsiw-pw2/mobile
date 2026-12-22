@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { Text } from '@/components/Text';
 import { changePassword } from '@/api/services';
+import { useTray } from '@/components/Tray';
 import { Button, Field } from '@/components/ui';
 import { errorMessage } from '@/lib/domain';
 import { colors, spacing } from '@/lib/theme';
 
 export default function ChangePasswordScreen() {
+  const tray = useTray();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -22,9 +24,8 @@ export default function ChangePasswordScreen() {
     setSaving(true);
     try {
       await changePassword(current, next);
-      Alert.alert('Palavra-passe alterada', 'A tua palavra-passe foi atualizada.', [
-        { text: 'OK', onPress: () => router.back() },
-      ]);
+      await tray.success({ title: 'Palavra-passe alterada' });
+      router.back();
     } catch (e) {
       setError(errorMessage(e));
     } finally {

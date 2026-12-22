@@ -1,25 +1,30 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
+import { useTray } from '@/components/Tray';
 import { Avatar, Badge, Button, Card } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { API_URL } from '@/lib/config';
 import { ageFromBirthDate, formatDate, roleLabel, roleOf, roleTone } from '@/lib/domain';
 import { colors, spacing } from '@/lib/theme';
 
 export default function ProfileScreen() {
   const { profile, signOut } = useAuth();
+  const tray = useTray();
   if (!profile) return null;
   const role = roleOf(profile);
   const age = ageFromBirthDate(profile.birthDate);
 
   function confirmSignOut() {
-    Alert.alert('Terminar sessão', 'Queres sair da tua conta?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Sair', style: 'destructive', onPress: () => void signOut() },
-    ]);
+    void tray.ask({
+      title: 'Terminar sessão?',
+      message: 'Vais precisar do email e da palavra-passe para voltar a entrar.',
+      icon: 'log-out-outline',
+      confirmLabel: 'Sair',
+      destructive: true,
+      run: signOut,
+    });
   }
 
   return (
@@ -46,7 +51,6 @@ export default function ProfileScreen() {
 
       <View style={styles.menu}>
         <MenuItem icon="qr-code-outline" label="Presença (QR code)" onPress={() => router.push('/presence')} />
-        <MenuItem icon="phone-portrait-outline" label="Toque duplo atrás" onPress={() => router.push('/presence/setup')} />
       </View>
 
       <View style={styles.menu}>
@@ -55,7 +59,6 @@ export default function ProfileScreen() {
       </View>
 
       <Button title="Terminar sessão" variant="danger" icon="log-out-outline" onPress={confirmSignOut} style={{ marginTop: spacing.xl }} />
-      <Text style={styles.apiInfo}>API: {API_URL}</Text>
     </ScrollView>
   );
 }
@@ -110,5 +113,4 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   menuLabel: { flex: 1, fontSize: 16, color: colors.text },
-  apiInfo: { textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: spacing.lg },
 });

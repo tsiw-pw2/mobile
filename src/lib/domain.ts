@@ -1,3 +1,4 @@
+import { ApiError } from '@/api/client';
 import type { CampaignStatusKey, Profile, Role } from '@/api/types';
 import type { Tone } from './theme';
 
@@ -146,29 +147,54 @@ export function initials(name: string | null | undefined): string {
   return (first + last).toUpperCase();
 }
 
-export function errorMessage(e: unknown, fallback = 'Ocorreu um erro. Tenta outra vez.'): string {
-  if (e instanceof Error && e.message) return translateApiMessage(e.message);
+const GENERIC_ERROR = 'Ocorreu um erro. Tenta outra vez.';
+
+// Mensagem de erro para mostrar ao utilizador. Textos técnicos nunca chegam ao ecrã: ou têm tradução
+// em API_MESSAGES, ou são trocados por uma mensagem geral conforme o tipo de erro.
+export function errorMessage(e: unknown, fallback = GENERIC_ERROR): string {
+  if (!(e instanceof Error)) return fallback;
+  const known = API_MESSAGES[e.message];
+  if (known) return known;
+  // As mensagens já escritas para o utilizador (em português) são frases terminadas em ponto;
+  // as técnicas, da API ou do JavaScript, não.
+  if (e.message.endsWith('.')) return e.message;
+  const status = e instanceof ApiError ? e.status : null;
+  if (status === 403) return 'Não tens permissão para esta ação.';
+  if (status === 404) return 'Já não encontrámos o que procuras. Pode ter sido eliminado.';
+  if (status === 400) return 'Dados inválidos. Verifica os campos.';
   return fallback;
 }
 
-// A API devolve mensagens em inglês nalguns casos; traduzimos as mais comuns.
-function translateApiMessage(message: string): string {
-  const map: Record<string, string> = {
-    'Invalid credentials': 'Credenciais inválidas.',
-    'Account blocked': 'A tua conta está bloqueada.',
-    'Invalid request': 'Dados inválidos. Verifica os campos.',
-    'Validation failed': 'Dados inválidos. Verifica os campos.',
-    'Validation error': 'Dados inválidos. Verifica os campos.',
-    Forbidden: 'Não tens permissão para esta ação.',
-    'Insufficient permissions': 'Não tens permissão para esta ação.',
-    'Token missing or invalid': 'Sessão expirada. Inicia sessão novamente.',
-    'Token invalid or expired': 'Sessão expirada. Inicia sessão novamente.',
-    'Invalid name, email or password': 'Nome, email ou palavra-passe inválidos.',
-    'Unable to create account': 'Não foi possível criar a conta com estes dados.',
-    'Birth date is required': 'Indica a data de nascimento.',
-    'Invalid birth date': 'Data de nascimento inválida.',
-    'Invalid phone length': 'O telefone deve ter entre 9 e 15 dígitos.',
-    'Phone must contain digits only': 'O telefone só pode conter dígitos.',
-  };
-  return map[message] ?? message;
-}
+const INVALID_DATA = 'Dados inválidos. Verifica os campos.';
+const NO_PERMISSION = 'Não tens permissão para esta ação.';
+const SESSION_EXPIRED = 'Sessão expirada. Inicia sessão novamente.';
+
+const API_MESSAGES: Record<string, string> = {
+  'Invalid credentials': 'Credenciais inválidas.',
+  'Account blocked': 'A tua conta está bloqueada.',
+  'Invalid request': INVALID_DATA,
+  'Validation failed': INVALID_DATA,
+  'Validation error': INVALID_DATA,
+  Forbidden: NO_PERMISSION,
+  'Insufficient permissions': NO_PERMISSION,
+  Unauthorized: SESSION_EXPIRED,
+  'Token missing or invalid': SESSION_EXPIRED,
+  'Token invalid or expired': SESSION_EXPIRED,
+  'Invalid name, email or password': 'Nome, email ou palavra-passe inválidos.',
+  'Unable to create account': 'Não foi possível criar a conta com estes dados.',
+  'Email already in use': 'Esse email já está a ser usado.',
+  'Invalid email': 'Email inválido.',
+  'Invalid name': 'Nome inválido.',
+  'Name is required': 'Indica o nome.',
+  'Invalid password': 'Palavra-passe inválida.',
+  'Invalid current password': 'A palavra-passe atual não está correta.',
+  'Birth date is required': 'Indica a data de nascimento.',
+  'Invalid birth date': 'Data de nascimento inválida.',
+  'Minimum age not met': `Precisas de ter pelo menos ${MIN_AGE} anos.`,
+  'Invalid phone': 'Telefone inválido.',
+  'Invalid phone length': 'O telefone deve ter entre 9 e 15 dígitos.',
+  'Phone must contain digits only': 'O telefone só pode conter dígitos.',
+  'Invalid campaign dates': 'Datas da campanha inválidas.',
+  'End date must be on or after start date': 'A data de fim não pode ser anterior ao início.',
+  'Invalid comment body': 'Escreve um comentário válido.',
+};

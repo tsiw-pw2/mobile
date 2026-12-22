@@ -21,7 +21,7 @@ export async function login(email: string, password: string): Promise<void> {
     body: { email: email.trim(), password },
     auth: false,
   });
-  if (!body?.token) throw new Error('Resposta de sessão inválida.');
+  if (!body?.token) throw new Error('Não foi possível iniciar sessão. Tenta outra vez.');
   await setToken(body.token);
 }
 
@@ -90,7 +90,19 @@ export async function listCampaigns(params: {
 }
 
 export async function getCampaign(id: string): Promise<CampaignDetails> {
-  return unwrap<CampaignDetails>(await api(`/campaigns/${id}`));
+  const body = await api<{ links?: Record<string, unknown> }>(`/campaigns/${id}`);
+  // A API só inclui um link quando a ação é permitida; sem link, a interface esconde essa parte.
+  const links = body?.links ?? {};
+  return {
+    ...unwrap<Omit<CampaignDetails, 'permissions'>>(body),
+    permissions: {
+      manage: 'update' in links,
+      remove: 'delete' in links,
+      registrations: 'registrations' in links,
+      comments: 'comments' in links,
+      collections: 'wasteCollections' in links,
+    },
+  };
 }
 
 export async function createCampaign(draft: {
