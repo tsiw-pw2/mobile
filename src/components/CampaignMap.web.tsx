@@ -1,23 +1,25 @@
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Text } from '@/components/Text';
-import type { MapPin } from '@/api/types';
+import type { MapBeach, MapPin } from '@/api/types';
 import { colors, radius, spacing } from '@/lib/theme';
 
 type Props = {
   pins: MapPin[];
+  // Praias sem campanha ativa.
+  beaches: MapBeach[];
   selectedId: string | null;
-  onSelect: (pin: MapPin) => void;
+  onSelect: (beachId: string) => void;
 };
 
 // react-native-maps não suporta web: mostramos as praias numa lista simples.
-export default function CampaignMap({ pins, selectedId, onSelect }: Props) {
+export default function CampaignMap({ pins, beaches, selectedId, onSelect }: Props) {
   return (
     <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={styles.list}>
       <Text style={styles.note}>O mapa interativo está disponível na app Android/iOS.</Text>
-      {pins.map((pin) => (
+      {[...pins, ...beaches].map((pin) => (
         <Pressable
           key={pin.beachId}
-          onPress={() => onSelect(pin)}
+          onPress={() => onSelect(pin.beachId)}
           style={[styles.item, pin.beachId === selectedId && { borderColor: colors.primary }]}
         >
           <Text style={styles.title}>{pin.beachName}</Text>

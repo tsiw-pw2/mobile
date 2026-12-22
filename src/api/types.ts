@@ -166,18 +166,39 @@ export type WasteItem = {
   averageWeightGrams: number | null;
 };
 
-export type MapPin = {
+export type MapBeach = {
   beachId: string;
   beachName: string;
   latitude: string;
   longitude: string;
   municipality: string | null;
   district: string | null;
+};
+
+// Praia com campanha ativa.
+export type MapPin = MapBeach & {
   campaignId: string;
   title: string;
   startDate: string;
   endDate: string;
   status: CampaignStatusKey;
+};
+
+export type PublicMap = { pins: MapPin[]; beaches: MapBeach[] };
+
+export type Impact = {
+  campaignsCount: number;
+  beachesCount: number;
+  totalImpactWeightKg: number;
+  wasteByType: CampaignMetrics['wasteByType'];
+};
+
+// Uma inscrição do próprio utilizador, com a campanha a que pertence.
+export type HistoryItem = {
+  id: string;
+  status: number;
+  attendance: boolean | null;
+  campaign: { id: string; title: string; startDate: string; endDate: string; statusKey: CampaignStatusKey };
 };
 
 export type KeyValueRow = { label: string; value: string };

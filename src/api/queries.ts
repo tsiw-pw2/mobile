@@ -57,6 +57,7 @@ export type CampaignFilters = {
   status?: CampaignStatusKey;
   scope: CampaignScope;
   district?: string;
+  beach?: string;
   from?: string;
   to?: string;
 };
@@ -112,6 +113,15 @@ export function useParticipatingCampaigns() {
   });
 }
 
+// Dependem das inscrições e das recolhas, por isso atualizam com as campanhas.
+export function useMyImpact() {
+  return useQuery({ queryKey: [...keys.campaigns, 'impact'], queryFn: services.getMyImpact });
+}
+
+export function useMyRegistrations() {
+  return useInfiniteQuery(pagedOptions([...keys.campaigns, 'history'], services.listMyRegistrations));
+}
+
 export function usePublicMap() {
   return useQuery({ queryKey: keys.publicMap, queryFn: services.getPublicMap });
 }
@@ -120,7 +130,7 @@ export function usePublicMap() {
 export function useAllBeaches() {
   return useQuery({
     queryKey: [...keys.beaches, 'all'],
-    queryFn: () => services.listBeaches({ page: 1, pageSize: 100 }),
+    queryFn: services.listAllBeaches,
   });
 }
 

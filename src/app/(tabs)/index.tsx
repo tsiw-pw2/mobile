@@ -16,21 +16,24 @@ import { colors, spacing } from '@/lib/theme';
 export default function MapScreen() {
   const { profile } = useAuth();
   const signedIn = profile != null;
-  const { data: pins, error, isPending, refetch } = usePublicMap();
+  const { data: map, error, isPending, refetch } = usePublicMap();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useRefreshOnFocus(keys.publicMap);
 
   if (isPending) return <Loading />;
-  if (!pins) return <ErrorState error={error} onRetry={() => void refetch()} />;
+  if (!map) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
   // Sem escolha (ou se a praia escolhida saiu do mapa), mostramos a primeira.
-  const selected = pins.find((p) => p.beachId === selectedId) ?? pins[0] ?? null;
+  const { pins, beaches } = map;
+  const idleBeach = beaches.find((b) => b.beachId === selectedId) ?? null;
+  const selected = idleBeach ? null : (pins.find((p) => p.beachId === selectedId) ?? pins[0] ?? null);
   const status = selected ? statusInfo(selected.status) : null;
-  const location = selected ? [selected.municipality, selected.district].filter(Boolean).join(', ') : '';
+  const place = selected ?? idleBeach;
+  const location = place ? [place.municipality, place.district].filter(Boolean).join(', ') : '';
 
   return (
     <View style={{ flex: 1 }}>
-      <CampaignMap pins={pins} selectedId={selected?.beachId ?? null} onSelect={(pin) => setSelectedId(pin.beachId)} />
+      <CampaignMap pins={pins} beaches={beaches} selectedId={place?.beachId ?? null} onSelect={setSelectedId} />
 
       <View style={styles.overlay} pointerEvents="box-none">
         <View style={styles.counter}>
@@ -79,6 +82,12 @@ export default function MapScreen() {
               )}
             </Card>
           </Animated.View>
+        ) : idleBeach ? (
+          <Card style={styles.sheet}>
+            <Text style={styles.title}>{idleBeach.beachName}</Text>
+            {location ? <InfoRow icon="location-outline" text={location} /> : null}
+            <Text style={{ color: colors.textSoft }}>Sem campanhas ativas nesta praia.</Text>
+          </Card>
         ) : (
           <Card style={styles.sheet}>
             <Text style={styles.title}>Sem campanhas ativas</Text>

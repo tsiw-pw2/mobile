@@ -11,8 +11,8 @@ Projeto de Computação Móvel e Ubíqua — TSIW / ESMAD 2026/27.
 | Área | O que faz | Perfil |
 | ---- | --------- | ------ |
 | Autenticação | Login, registo (com data de nascimento), sessão persistente em armazenamento seguro, logout | Todos |
-| Mapa | Mapa com as praias que têm campanhas ativas (`GET /campaigns/public-map`) | Todos |
-| Campanhas | Lista com pesquisa, filtro por estado, "As minhas" e scroll infinito | Todos |
+| Mapa | Mapa com todas as praias; destaca as que têm campanhas ativas (`GET /campaigns/public-map`) | Todos |
+| Campanhas | Lista com pesquisa, filtros por estado, distrito, praia e data, "As minhas" e scroll infinito | Todos |
 | Detalhe da campanha | Datas, ponto de encontro, organizador, métricas, praias, resíduos por tipo | Todos |
 | Inscrição | Inscrever-se e cancelar inscrição (idade mínima de 16 anos) | Voluntário |
 | Recolhas | Registar recolhas de resíduos (praia, resíduo, quantidade, peso) e ver o histórico | Organizador, admin (inscritos confirmados só consultam) |
@@ -22,6 +22,7 @@ Projeto de Computação Móvel e Ubíqua — TSIW / ESMAD 2026/27.
 | Praias | Lista com pesquisa; abrir a praia na app de mapas | Todos |
 | Painel | Métricas globais, próxima campanha, tendência mensal, top praias | Organizador, admin |
 | Perfil | Ver e editar dados, alterar palavra-passe | Todos |
+| O meu impacto | Campanhas com presença confirmada, resíduos recolhidos e histórico de inscrições | Todos |
 
 ## Tecnologias
 
@@ -114,4 +115,4 @@ Palavra-passe: `Demo2026!`
 
 ## Testes manuais
 
-A lista do que testar no iPhone está em [README_TESTES.md](README_TESTES.md).
+A lista do que testar no iPhone está em `README_TESTES.md`, na pasta principal do projeto.

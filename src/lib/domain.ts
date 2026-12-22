@@ -1,6 +1,6 @@
 import { differenceInYears, format, isValid, parseISO, subYears } from 'date-fns';
 import { ApiError } from '@/api/client';
-import type { CampaignDetails, CampaignStatusKey, Profile, Role } from '@/api/types';
+import type { CampaignDetails, CampaignStatusKey, HistoryItem, Profile, Role } from '@/api/types';
 import type { Tone } from './theme';
 
 // --- Estados de campanha (mesmas chaves que a API) ---
@@ -42,6 +42,18 @@ export function registrationStatusTone(status: number): Tone {
   if (status === 1) return 'emerald';
   if (status === 2) return 'neutral';
   return 'amber';
+}
+
+// O que aconteceu a uma inscrição, para o histórico.
+export function participationInfo(item: HistoryItem): { label: string; tone: Tone } {
+  if (item.status === 2) return { label: 'Inscrição cancelada', tone: 'neutral' };
+  if (item.campaign.statusKey === 'cancelada') return { label: 'Campanha cancelada', tone: 'red' };
+  if (item.attendance === true) return { label: 'Presença confirmada', tone: 'emerald' };
+  if (item.attendance === false) return { label: 'Faltaste', tone: 'amber' };
+  if (item.campaign.startDate > format(new Date(), 'yyyy-MM-dd')) {
+    return { label: `Inscrição ${registrationStatusLabel(item.status).toLowerCase()}`, tone: registrationStatusTone(item.status) };
+  }
+  return { label: 'Presença por confirmar', tone: 'neutral' };
 }
 
 // --- Papéis ---

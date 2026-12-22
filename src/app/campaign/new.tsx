@@ -14,7 +14,7 @@ import { colors, spacing } from '@/lib/theme';
 
 export default function NewCampaignScreen() {
   const beachesQuery = useAllBeaches();
-  const allBeaches = beachesQuery.data?.items;
+  const allBeaches = beachesQuery.data;
   const create = useCreateCampaign();
   const form = useForm({
     resolver: zodResolver(campaignForm),

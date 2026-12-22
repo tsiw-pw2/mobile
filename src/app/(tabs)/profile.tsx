@@ -50,6 +50,7 @@ export default function ProfileScreen() {
       ) : null}
 
       <View style={styles.menu}>
+        <MenuItem icon="leaf-outline" label="O meu impacto" onPress={() => router.push('/profile/impact')} />
         <MenuItem icon="qr-code-outline" label="Presença (QR code)" onPress={() => router.push('/presence')} />
       </View>
 

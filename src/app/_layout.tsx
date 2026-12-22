@@ -146,6 +146,7 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
             <Stack.Screen name="campaign/new" options={{ ...lightHeader, title: 'Nova campanha', presentation: 'modal' }} />
           </Stack.Protected>
           <Stack.Screen name="profile/edit" options={{ title: 'Editar perfil' }} />
+          <Stack.Screen name="profile/impact" options={{ title: 'O meu impacto' }} />
           <Stack.Screen name="profile/password" options={{ title: 'Alterar palavra-passe' }} />
           <Stack.Screen name="presence/index" options={{ title: 'Presença' }} />
         </Stack.Protected>

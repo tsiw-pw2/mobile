@@ -6,7 +6,9 @@ import {
   campaignListItemSchema,
   commentSchema,
   dashboardSchema,
-  mapPinSchema,
+  historyItemSchema,
+  impactSchema,
+  publicMapSchema,
   profileSchema,
   registrationSchema,
   wasteCollectionSchema,
@@ -20,7 +22,8 @@ import type {
   CampaignListItem,
   CampaignStatusKey,
   DashboardOverview,
-  MapPin,
+  Impact,
+  PublicMap,
   Paginated,
   Profile,
   Registration,
@@ -104,6 +107,7 @@ export async function listCampaigns(params: {
   status?: CampaignStatusKey[];
   scope?: CampaignScope;
   district?: string;
+  beach?: string;
   from?: string;
   to?: string;
 }) {
@@ -114,6 +118,7 @@ export async function listCampaigns(params: {
       q: params.q,
       status: params.status,
       district: params.district,
+      beach: params.beach,
       from: params.from,
       to: params.to,
       scope: params.scope && params.scope !== 'all' ? params.scope : undefined,
@@ -182,9 +187,19 @@ export async function deleteCampaign(id: string): Promise<void> {
   await api(`/campaigns/${id}`, { method: 'DELETE' });
 }
 
-export async function getPublicMap(): Promise<MapPin[]> {
-  const body = await api<{ items?: unknown }>('/campaigns/public-map', { auth: false });
-  return parse(mapPinSchema.array(), body?.items ?? []);
+export async function getPublicMap(): Promise<PublicMap> {
+  const { items, beaches } = parse(publicMapSchema, await api('/campaigns/public-map', { auth: false }));
+  return { pins: items, beaches };
+}
+
+// --- Impacto e histórico do próprio utilizador ---
+
+export async function getMyImpact(): Promise<Impact> {
+  return parse(impactSchema, unwrap(await api('/users/me/impact')));
+}
+
+export async function listMyRegistrations(page = 1) {
+  return parseList(historyItemSchema, await api(`/users/me/registrations${query({ page, pageSize: 20 })}`));
 }
 
 // --- Inscrições ---
@@ -252,6 +267,16 @@ export async function listBeaches(params: { page: number; pageSize?: number; q?:
     beachSchema,
     await api(`/beaches${query({ page: params.page, pageSize: params.pageSize ?? 20, q: params.q })}`),
   );
+}
+
+// Todas as praias, página a página (a API dá no máximo 100 de cada vez).
+export async function listAllBeaches(): Promise<Beach[]> {
+  const beaches: Beach[] = [];
+  for (let page = 1; ; page++) {
+    const { items, total } = await listBeaches({ page, pageSize: 100 });
+    beaches.push(...items);
+    if (items.length === 0 || beaches.length >= total) return beaches;
+  }
 }
 
 export async function getBeach(id: string): Promise<Beach> {

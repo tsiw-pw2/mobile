@@ -5,7 +5,8 @@ import type {
   CampaignListItem,
   Comment,
   DashboardOverview,
-  MapPin,
+  HistoryItem,
+  Impact,
   Profile,
   Registration,
   WasteCollection,
@@ -41,6 +42,8 @@ export const profileSchema: z.ZodType<Profile> = z.object({
   isOrganizer: z.boolean(),
   isBlocked: z.boolean(),
 });
+
+const wasteByType = z.array(z.object({ typeName: text, units: amount, weightKg: amount }));
 
 export const campaignListItemSchema: z.ZodType<CampaignListItem> = z.object({
   id: text,
@@ -89,7 +92,7 @@ export const campaignDetailsSchema: z.ZodType<Omit<CampaignDetails, 'permissions
     totalWasteWeightKg: amount,
     totalActualWeightKg: amount,
     totalImpactWeightKg: amount,
-    wasteByType: z.array(z.object({ typeName: text, units: amount, weightKg: amount })),
+    wasteByType,
   }),
   viewerCanPostComment: z.boolean(),
   viewerEnrollBlockReason: nullableText,
@@ -145,18 +148,34 @@ export const wasteItemSchema: z.ZodType<WasteItem> = z.object({
   averageWeightGrams: amount.nullable(),
 });
 
-export const mapPinSchema: z.ZodType<MapPin> = z.object({
+const mapBeach = z.object({
   beachId: text,
   beachName: text,
   latitude: text,
   longitude: text,
   municipality: nullableText,
   district: nullableText,
-  campaignId: text,
-  title: text,
-  startDate: text,
-  endDate: text,
-  status: campaignStatus,
+});
+
+export const publicMapSchema = z.object({
+  items: z.array(
+    mapBeach.extend({ campaignId: text, title: text, startDate: text, endDate: text, status: campaignStatus }),
+  ),
+  beaches: z.array(mapBeach),
+});
+
+export const impactSchema: z.ZodType<Impact> = z.object({
+  campaignsCount: amount,
+  beachesCount: amount,
+  totalImpactWeightKg: amount,
+  wasteByType,
+});
+
+export const historyItemSchema: z.ZodType<HistoryItem> = z.object({
+  id: text,
+  status: z.number(),
+  attendance: z.boolean().nullable(),
+  campaign: z.object({ id: text, title: text, startDate: text, endDate: text, statusKey: campaignStatus }),
 });
 
 const keyValueRow = z.object({ label: text, value: text });

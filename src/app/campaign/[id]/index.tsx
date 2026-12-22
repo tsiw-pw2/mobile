@@ -12,10 +12,11 @@ import {
   useUpdateCampaign,
 } from '@/api/queries';
 import type { CampaignStatusKey } from '@/api/types';
-import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { CampaignTabs } from '@/components/CampaignTabs';
+import { Metric, Metrics } from '@/components/Metric';
 import { useTray } from '@/components/Tray';
 import { Badge, Button, Card, Chip, ErrorState, InfoRow, Loading, OfflineNotice, SectionTitle } from '@/components/ui';
+import { WasteByType } from '@/components/WasteByType';
 import { useAuth } from '@/context/AuthContext';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import {
@@ -29,7 +30,7 @@ import {
   statusInfo,
   vacanciesLabel,
 } from '@/lib/domain';
-import { colors, palette, radius, shadows, spacing } from '@/lib/theme';
+import { colors, spacing } from '@/lib/theme';
 
 export default function CampaignScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -158,10 +159,12 @@ export default function CampaignScreen() {
         <Text style={styles.description}>{campaign.description}</Text>
       ) : null}
 
-      <View style={styles.metrics}>
-        <Metric value={m.registrationsCount} label="Inscritos" />
-        <Metric value={m.wasteCollectionsCount} label="Recolhas" />
-        <Metric value={Number(m.totalImpactWeightKg) || 0} format={formatKg} label="Recolhido" />
+      <View style={{ marginTop: spacing.lg }}>
+        <Metrics>
+          <Metric value={m.registrationsCount} label="Inscritos" />
+          <Metric value={m.wasteCollectionsCount} label="Recolhas" />
+          <Metric value={Number(m.totalImpactWeightKg) || 0} format={formatKg} label="Recolhido" />
+        </Metrics>
       </View>
 
       {/* Participação do utilizador */}
@@ -258,16 +261,7 @@ export default function CampaignScreen() {
       {m.wasteByType.length > 0 ? (
         <>
           <SectionTitle>Resíduos por tipo</SectionTitle>
-          <Card>
-            {m.wasteByType.map((row) => (
-              <View key={row.typeName} style={styles.wasteRow}>
-                <Text style={styles.wasteName}>{row.typeName}</Text>
-                <Text style={styles.muted}>
-                  {row.units} un. · {formatKg(row.weightKg)}
-                </Text>
-              </View>
-            ))}
-          </Card>
+          <WasteByType rows={m.wasteByType} />
         </>
       ) : null}
 
@@ -276,35 +270,14 @@ export default function CampaignScreen() {
   );
 }
 
-function Metric({ value, label, format }: { value: number; label: string; format?: (n: number) => string }) {
-  return (
-    <View style={styles.metric}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <AnimatedNumber value={value} format={format} style={styles.metricValue} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   container: { padding: spacing.lg, paddingBottom: 48 },
   title: { fontSize: 22, lineHeight: 28, fontWeight: '600', color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
   description: { fontSize: 15, color: colors.textSoft, lineHeight: 22, marginTop: spacing.md },
-  metrics: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
-  metric: {
-    flex: 1,
-    backgroundColor: palette.white,
-    borderRadius: radius.md,
-    boxShadow: shadows.card,
-    padding: spacing.md,
-  },
-  metricLabel: { fontSize: 12, lineHeight: 16, fontWeight: '500', color: palette.neutral500 },
-  metricValue: { fontSize: 18, lineHeight: 26, fontWeight: '500', color: palette.neutral950, fontVariant: ['tabular-nums'] },
   actionCard: { marginTop: spacing.lg },
   actionTitle: { fontSize: 16, fontWeight: '600', color: colors.text, marginBottom: 4 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   muted: { color: colors.textSoft, fontSize: 14 },
   statusChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   manageActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  wasteRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
-  wasteName: { fontWeight: '600', color: colors.text },
 });

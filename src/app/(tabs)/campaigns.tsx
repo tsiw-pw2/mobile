@@ -33,20 +33,23 @@ export default function CampaignsScreen() {
   const [scope, setScope] = useState<CampaignScope>('all');
   const [status, setStatus] = useState<CampaignStatusKey | null>(null);
   const [district, setDistrict] = useState<string | null>(null);
+  const [beachId, setBeachId] = useState<string | null>(null);
   const [dates, setDates] = useState<DateFilterKey | null>(null);
-  const beaches = useAllBeaches().data?.items;
+  const beaches = useAllBeaches().data;
+  const beach = beaches?.find((b) => b.id === beachId);
   const q = useDebounced(search.trim());
   const { data, error, isPending, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useCampaigns({
     q: q || undefined,
     status: status ?? undefined,
     scope,
     district: district ?? undefined,
+    beach: beachId ?? undefined,
     ...(dates ? dateFilterRange(dates) : {}),
   });
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
   // Atualizar ao voltar ao separador (ex.: inscrições feitas noutro telemóvel).
   useRefreshOnFocus([...keys.campaigns, 'list']);
-  const filtered = q !== '' || status != null || scope !== 'all' || district != null || dates != null;
+  const filtered = q !== '' || status != null || scope !== 'all' || district != null || beachId != null || dates != null;
 
   useHeaderAddButton('Nova campanha', '/campaign/new');
 
@@ -72,7 +75,26 @@ export default function CampaignsScreen() {
         { key: ALL, label: 'Todos os distritos' },
         ...DISTRICTS.filter((d) => !codes || codes.has(d.code)).map((d) => ({ key: d.code, label: d.label })),
       ],
-      onSelect: (key) => setDistrict(key === ALL ? null : key),
+      onSelect: (key) => {
+        const next = key === ALL ? null : key;
+        setDistrict(next);
+        // Uma praia de outro distrito nunca daria resultados.
+        if (next && beach && districtCodeFromLabel(beach.district) !== next) setBeachId(null);
+      },
+    });
+  }
+
+  function chooseBeach() {
+    const options = (beaches ?? []).filter((b) => !district || districtCodeFromLabel(b.district) === district);
+    tray.choose({
+      title: 'Praia',
+      selected: beachId ?? ALL,
+      choices: [
+        { key: ALL, label: 'Todas as praias' },
+        // Pode haver praias com o mesmo nome: o concelho distingue-as.
+        ...options.map((b) => ({ key: b.id, label: `${b.name} · ${b.municipality}` })),
+      ],
+      onSelect: (key) => setBeachId(key === ALL ? null : key),
     });
   }
 
@@ -111,6 +133,7 @@ export default function CampaignsScreen() {
         </View>
         <View style={[styles.chips, styles.moreFilters]}>
           <Chip label={district ? districtLabel(district) : 'Distrito'} selected={district != null} onPress={chooseDistrict} dropdown />
+          <Chip label={beach?.name ?? 'Praia'} selected={beachId != null} onPress={chooseBeach} dropdown />
           <Chip label={DATE_FILTERS.find((d) => d.key === dates)?.label ?? 'Data'} selected={dates != null} onPress={chooseDates} dropdown />
         </View>
       </View>
@@ -182,7 +205,7 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 16, color: colors.text },
   chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
-  moreFilters: { paddingTop: 0 },
+  moreFilters: { paddingTop: 0, flexWrap: 'wrap' },
   statusFilter: { flex: 1, alignItems: 'flex-end' },
   list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   count: { color: colors.muted, fontSize: 13 },
