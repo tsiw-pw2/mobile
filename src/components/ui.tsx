@@ -292,7 +292,7 @@ export function Row({ icon, color, title, detail, onPress, right }: RowProps) {
 const AVATAR_COLORS = [palette.sun, palette.sky, palette.green, palette.coral200];
 
 // A API guarda as fotografias no seu próprio disco ou no Cloudinary; no primeiro caso o endereço vem sem o servidor.
-const photoUri = (url: string) => (url.startsWith('/') ? `${API_URL}${url}` : url);
+export const photoUri = (url: string) => (url.startsWith('/') ? `${API_URL}${url}` : url);
 
 export function Avatar({ name, size = 44, color, url }: { name: string; size?: number; color?: string; url?: string | null }) {
   const hash = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0);

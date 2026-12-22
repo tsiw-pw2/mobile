@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keys, useParticipatingCampaigns, usePublicMap } from '@/api/queries';
@@ -17,6 +17,7 @@ import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
 import { Badge, Button, Card, EmptyState, IconButton, isOffline, OfflineNotice, SearchBar } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useAskLocation } from '@/hooks/useAskLocation';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import { openLogin } from '@/lib/authRedirect';
 import { canManage, errorMessage, freePlaces, placeLabel, plural, shortBeach, shortDay, vacanciesBadge } from '@/lib/domain';
@@ -32,6 +33,7 @@ export default function MapScreen() {
   const insets = useSafeAreaInsets();
   const tabBar = useTabBarSpace();
   const tray = useTray();
+  const askLocation = useAskLocation();
   // A lista abre também a partir de outros ecrãs ("Ver outras limpezas").
   const listView = useLocalSearchParams<{ view?: string }>().view === 'list';
   const { data: map, error, isPending, refetch } = usePublicMap();
@@ -75,16 +77,7 @@ export default function MapScreen() {
   }
 
   async function locate() {
-    const { granted, canAskAgain } = await Location.requestForegroundPermissionsAsync();
-    if (!granted) {
-      const open = await tray.ask({
-        title: 'Sem acesso à localização',
-        message: 'Sem ela não conseguimos mostrar as praias à tua volta. Podes sempre procurar pelo nome da praia ou do concelho.',
-        confirmLabel: canAskAgain ? 'Percebi' : 'Abrir definições',
-      });
-      if (open && !canAskAgain) void Linking.openSettings();
-      return;
-    }
+    if (!(await askLocation('Sem ela não conseguimos mostrar as praias à tua volta. Podes sempre procurar pelo nome da praia ou do concelho.'))) return;
     setShowsUser(true);
     try {
       const { coords } = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync());

@@ -67,7 +67,9 @@ export default function ProfileScreen() {
         <Row icon="pencil" color={palette.sky} title="Editar perfil" detail="Nome, fotografia e telefone" onPress={() => router.push('/profile/edit')} />
         <Row icon="lock" color={palette.sun} title="Alterar palavra-passe" onPress={() => router.push('/profile/password')} />
         <Row icon="bell" color={palette.coral} title="Avisos" detail="Na véspera e se algo mudar" onPress={() => router.push('/profile/reminders')} />
-        {manages ? null : (
+        {manages ? (
+          <Row icon="flag" color={palette.green} title="Grupo ou entidade" detail={profile.entityName ?? 'O nome que aparece nas limpezas'} onPress={() => router.push('/profile/entity')} />
+        ) : (
           <Row
             icon="flag"
             color={palette.green}

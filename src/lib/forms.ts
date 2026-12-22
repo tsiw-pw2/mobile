@@ -25,6 +25,13 @@ export const loginForm = z.object({
   password: z.string().min(1, 'Indica a palavra-passe.'),
 });
 
+export const recoverForm = z.object({ email });
+
+export const resetForm = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'O código tem 6 algarismos.'),
+  password: newPassword,
+});
+
 export const registerForm = z.object({
   name: z.string().trim().min(2, 'Escreve o teu nome.').max(150, 'O nome é demasiado longo.'),
   email,
@@ -45,6 +52,12 @@ export const profileForm = z.object({
       return v === '' || (digits >= 9 && digits <= 15);
     }, 'O número tem de ter 9 algarismos.'),
   birthDate: z.union([z.literal(''), birthDate]),
+});
+
+export const entityForm = z.object({
+  entityName: z.string().trim().max(150, 'O nome é demasiado longo.'),
+  entityMunicipality: z.string().trim().max(128, 'O concelho é demasiado longo.'),
+  entityEmail: z.union([z.literal(''), email]),
 });
 
 export const passwordForm = z
@@ -168,6 +181,7 @@ const FIELD_BY_MESSAGE: Record<string, string> = {
   'Invalid phone length': 'phone',
   'Phone must contain digits only': 'phone',
   'Invalid current password': 'current',
+  'O código não está certo ou já expirou.': 'code',
   'Name or municipality too long': 'name',
   'Municipality is required': 'municipality',
   'District is required': 'district',

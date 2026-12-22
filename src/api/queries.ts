@@ -102,6 +102,9 @@ export function useWasteCollections(campaignId: string) {
   );
 }
 
+export const useCampaignPhotos = (campaignId: string) =>
+  useQuery({ queryKey: [...keys.campaign(campaignId), 'photos'], queryFn: () => services.listCampaignPhotos(campaignId) });
+
 // --- Consultas simples ---
 
 type CampaignOptions = { enabled?: boolean; refetchInterval?: (c: CampaignDetails | undefined) => number | false };
@@ -236,6 +239,10 @@ function useCampaignMutation<TVars, TData>(mutationFn: (vars: TVars) => Promise<
   return useMutation({ mutationFn, onSuccess: () => refreshCampaigns(client) });
 }
 
+export const useCheckIn = () => useCampaignMutation(services.checkIn);
+export const useAddCampaignPhoto = () => useCampaignMutation(services.addCampaignPhoto);
+export const useDeleteCampaignPhoto = () => useCampaignMutation(services.deleteCampaignPhoto);
+
 export const useUpdateProfile = () => useMutation({ mutationFn: services.updateProfile });
 
 export const useChangePassword = () =>
@@ -243,6 +250,10 @@ export const useChangePassword = () =>
     mutationFn: (v: { currentPassword: string; newPassword: string }) =>
       services.changePassword(v.currentPassword, v.newPassword),
   });
+
+export const useRequestPasswordReset = () => useMutation({ mutationFn: services.requestPasswordReset });
+
+export const useConfirmPasswordReset = () => useMutation({ mutationFn: services.confirmPasswordReset });
 
 export const useDeleteAccount = () => useMutation({ mutationFn: services.deleteAccount });
 

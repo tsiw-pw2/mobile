@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useComments, useDeleteWasteCollection, usePostComment, useSetCommentVisibility, useWasteCollections } from '@/api/queries';
 import type { CampaignDetails, Comment, WasteCollection } from '@/api/types';
+import { CampaignPhotos } from '@/components/CampaignPhotos';
 import { MiniAwning } from '@/components/Awning';
 import { PendingCollectionCard } from '@/components/PendingCollectionCard';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
@@ -141,6 +142,7 @@ function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDele
           );
         })}
       <LoadMore list={list} />
+      <CampaignPhotos campaignId={campaignId} canManage={canDelete} />
     </View>
   );
 }

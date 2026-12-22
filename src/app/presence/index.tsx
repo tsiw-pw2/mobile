@@ -1,9 +1,11 @@
+import { format } from 'date-fns';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { useCampaign, useParticipatingCampaigns } from '@/api/queries';
+import { CheckInButton } from '@/components/CheckInButton';
 import { Mascot } from '@/components/Mascot';
 import { PresenceScanner } from '@/components/PresenceScanner';
 import { QrCode } from '@/components/QrCode';
@@ -14,7 +16,7 @@ import { useTray } from '@/components/Tray';
 import { Button, Chip, EmptyState, ErrorState, IconButton, Loading, Stamp } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { canManage } from '@/lib/domain';
-import { encodePresence, sortForPresence } from '@/lib/presence';
+import { encodePresence, sortForPresence, toIsoDay } from '@/lib/presence';
 import { shouldAskForReminders } from '@/lib/reminders';
 import { addToCalendar } from '@/lib/share';
 import { palette, spacing, type } from '@/lib/theme';
@@ -126,6 +128,8 @@ function CampaignTicket({ campaignId, fresh, chips, onScan }: CampaignTicketProp
     );
   }
 
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const isToday = toIsoDay(campaign.startDate) <= today && today <= toIsoDay(campaign.endDate);
   const background = attended ? palette.green : palette.sky;
   const close = <IconButton icon="x" label="Fechar" elevated onPress={() => void leave()} />;
 
@@ -144,6 +148,7 @@ function CampaignTicket({ campaignId, fresh, chips, onScan }: CampaignTicketProp
           <Button title="Continuar" onPress={() => void leave()} />
         ) : (
           <>
+            {isToday && registration.status === 1 ? <CheckInButton campaignId={campaign.id} /> : null}
             <Button title="Guardar no calendário" onPress={() => void addToCalendar(campaign.id).catch(tray.error)} />
             {fresh ? <Button title="Voltar ao mapa" variant="ghost" onPress={() => void leave()} /> : null}
           </>

@@ -12,7 +12,7 @@ export default function LoginScreen() {
   const { email = '' } = useLocalSearchParams<{ email?: string }>();
   const { signIn } = useAuth();
   const login = useMutation({ mutationFn: (v: { email: string; password: string }) => signIn(v.email, v.password) });
-  const { control, handleSubmit, setError, setFocus, formState } = useForm({
+  const { control, handleSubmit, setError, setFocus, getValues, formState } = useForm({
     resolver: zodResolver(loginForm),
     defaultValues: { email, password: '' },
   });
@@ -42,6 +42,7 @@ export default function LoginScreen() {
       />
       <FormField control={control} name="password" label="Palavra-passe" secureTextEntry autoComplete="password" returnKeyType="go" onSubmitEditing={() => void submit()} autoFocus={!!email} />
       <FormError>{formState.errors.root?.message}</FormError>
+      <Button title="Esqueci-me da palavra-passe" variant="ghost" onPress={() => router.push({ pathname: '/recover', params: { email: getValues('email').trim() } })} />
       <Button title="Criar conta" variant="ghost" onPress={() => router.replace('/register')} />
     </Screen>
   );

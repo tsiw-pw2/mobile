@@ -70,7 +70,7 @@ function TwistToPresence({ enabled }: { enabled: boolean }) {
 // automático do guard sobrepunha-se ao push e a app ficava na página inicial.
 function AfterLoginRedirect({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
-  const onAuthPage = pathname === '/login' || pathname === '/register';
+  const onAuthPage = pathname === '/login' || pathname === '/register' || pathname === '/recover';
   useEffect(() => {
     if (!signedIn || onAuthPage) return;
     const target = consumePendingRedirect();
@@ -109,6 +109,7 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
         <Stack.Screen name="register" />
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" />
+          <Stack.Screen name="recover" />
         </Stack.Protected>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="campaign/[id]/index" />
@@ -127,6 +128,7 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
           <Stack.Screen name="profile/organize" />
           <Stack.Screen name="profile/delete" />
           <Stack.Protected guard={canManage(profile)}>
+            <Stack.Screen name="profile/entity" />
             <Stack.Screen name="numbers" />
             <Stack.Screen name="beach/new" />
             <Stack.Screen name="beach/[id]" />

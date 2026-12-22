@@ -6,6 +6,7 @@ import {
   beachSchema,
   campaignDetailsSchema,
   campaignListItemSchema,
+  campaignPhotoSchema,
   commentSchema,
   dashboardSchema,
   historyItemSchema,
@@ -27,6 +28,7 @@ import type {
   BeachDraft,
   CampaignDetails,
   CampaignListItem,
+  CampaignPhoto,
   CampaignStatusKey,
   DashboardOverview,
   Impact,
@@ -89,12 +91,9 @@ export async function getProfile(): Promise<Profile> {
   return parse(profileSchema, unwrap(await api('/users/me')));
 }
 
-export async function updateProfile(payload: {
-  name: string;
-  email: string;
-  phone: string;
-  birthDate: string;
-}): Promise<Profile> {
+type ProfileChanges = Partial<Record<'name' | 'email' | 'phone' | 'birthDate' | 'entityName' | 'entityMunicipality' | 'entityEmail', string>>;
+
+export async function updateProfile(payload: ProfileChanges): Promise<Profile> {
   return parse(profileSchema, unwrap(await api('/users/me', { method: 'PATCH', body: payload })));
 }
 
@@ -107,6 +106,14 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (body?.token) await setToken(body.token);
 }
 
+export async function requestPasswordReset(email: string): Promise<void> {
+  await api('/password-resets', { method: 'POST', body: { email }, auth: false });
+}
+
+export async function confirmPasswordReset(payload: { email: string; code: string; newPassword: string }): Promise<void> {
+  await api('/password-resets', { method: 'PATCH', body: payload, auth: false });
+}
+
 export async function deleteAccount(password: string): Promise<void> {
   await api('/users/me', { method: 'DELETE', body: { password } });
   await setToken(null);
@@ -114,11 +121,34 @@ export async function deleteAccount(password: string): Promise<void> {
 
 export type PickedPhoto = { uri: string; mimeType: string };
 
-export async function uploadAvatar(photo: PickedPhoto): Promise<Profile> {
+function photoForm(field: string, photo: PickedPhoto): FormData {
   const form = new FormData();
   // Formato de ficheiro próprio do React Native.
-  form.append('avatar', { uri: photo.uri, name: 'fotografia.jpg', type: photo.mimeType } as unknown as Blob);
-  return parse(profileSchema, unwrap(await api('/users/me/avatar', { method: 'PATCH', body: form })));
+  form.append(field, { uri: photo.uri, name: 'fotografia.jpg', type: photo.mimeType } as unknown as Blob);
+  return form;
+}
+
+export async function uploadAvatar(photo: PickedPhoto): Promise<Profile> {
+  return parse(profileSchema, unwrap(await api('/users/me/avatar', { method: 'PATCH', body: photoForm('avatar', photo) })));
+}
+
+// --- Chegada pela localização e fotografias da limpeza ---
+
+export async function checkIn({ campaignId, ...position }: { campaignId: string; latitude: number; longitude: number; accuracy: number }): Promise<void> {
+  await api(`/campaigns/${campaignId}/check-ins`, { method: 'POST', body: position });
+}
+
+export async function listCampaignPhotos(campaignId: string): Promise<CampaignPhoto[]> {
+  const { items } = await api<{ items: unknown[] }>(`/campaigns/${campaignId}/photos`);
+  return items.map((item) => parse(campaignPhotoSchema, item));
+}
+
+export async function addCampaignPhoto({ campaignId, photo }: { campaignId: string; photo: PickedPhoto }): Promise<void> {
+  await api(`/campaigns/${campaignId}/photos`, { method: 'POST', body: photoForm('photo', photo) });
+}
+
+export async function deleteCampaignPhoto({ campaignId, photoId }: { campaignId: string; photoId: string }): Promise<void> {
+  await api(`/campaigns/${campaignId}/photos/${photoId}`, { method: 'DELETE' });
 }
 
 // --- Pedidos para organizar ---

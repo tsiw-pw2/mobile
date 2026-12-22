@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { Linking, RefreshControl, StyleSheet, View } from 'react-native';
 import { keys, useCampaign, useDeleteCampaign, usePatchRegistration, useUpdateCampaign } from '@/api/queries';
 import type { CampaignDetails, CampaignStatusKey } from '@/api/types';
 import { CampaignRows, EnrolledProgress, toPublicCampaign } from '@/components/CampaignInfo';
@@ -22,6 +22,7 @@ type Params = { id: string; failed?: string; tab?: CampaignTab };
 export default function CampaignScreen() {
   const { id, failed, tab } = useLocalSearchParams<Params>();
   const client = useQueryClient();
+  const tray = useTray();
   const { profile } = useAuth();
   const { data: campaign, error, isPending, refetch } = useCampaign(id);
   // A chave do detalhe inclui os separadores: atualizam em conjunto.
@@ -42,7 +43,7 @@ export default function CampaignScreen() {
   return (
     <Screen
       title={campaign.title}
-      subtitle={campaign.organizer ? `Organizada por ${organizes ? 'ti' : campaign.organizer.name}` : null}
+      subtitle={campaign.organizer ? `Organizada por ${organizes ? 'ti' : (campaign.organizer.entityName ?? campaign.organizer.name)}` : null}
       right={<Badge label={status.label} tone={status.tone} style={{ alignSelf: 'center' }} />}
       contentStyle={{ gap: spacing.md }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -68,6 +69,12 @@ export default function CampaignScreen() {
           <SectionTitle>Sobre a campanha</SectionTitle>
           <Text style={[type.body, { color: colors.textSoft }]}>{campaign.description}</Text>
         </View>
+      ) : null}
+
+      {campaign.organizer?.entityEmail && !organizes ? (
+        <Card>
+          <Row icon="mail" title="Falar com quem organiza" detail={campaign.organizer.entityEmail} onPress={() => void Linking.openURL(`mailto:${campaign.organizer?.entityEmail}`).catch(() => tray.warn({ title: 'Não foi possível abrir o email', message: 'Copia o endereço e escreve a partir da tua app de email.' }))} />
+        </Card>
       ) : null}
 
       {kg > 0 ? (

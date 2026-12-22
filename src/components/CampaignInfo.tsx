@@ -7,7 +7,7 @@ import { palette, spacing, type } from '@/lib/theme';
 
 // O detalhe público e o de quem tem sessão mostram-se da mesma forma.
 export function toPublicCampaign(c: CampaignDetails): PublicCampaign {
-  return { ...c, registrationsCount: c.metrics.registrationsCount, organizerName: c.organizer?.name ?? null };
+  return { ...c, registrationsCount: c.metrics.registrationsCount, organizerName: c.organizer?.entityName ?? c.organizer?.name ?? null };
 }
 
 // "28 de 40 inscritos", vagas e barra.

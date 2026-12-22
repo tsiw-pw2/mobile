@@ -5,6 +5,7 @@ import type {
   Beach,
   CampaignDetails,
   CampaignListItem,
+  CampaignPhoto,
   Comment,
   DashboardOverview,
   HistoryItem,
@@ -43,6 +44,9 @@ export const profileSchema: z.ZodType<Profile> = z.object({
   phone: nullableText,
   avatarUrl: nullableText,
   birthDate: nullableText,
+  entityName: nullableText.optional(),
+  entityMunicipality: nullableText.optional(),
+  entityEmail: nullableText.optional(),
   role: z.enum(['admin', 'organizer', 'volunteer']).optional(),
   isAdmin: z.boolean(),
   isOrganizer: z.boolean(),
@@ -63,6 +67,8 @@ export const campaignListItemSchema: z.ZodType<CampaignListItem> = z.object({
   districtCode: nullableText.optional(),
   organizerId: nullableText.optional(),
 });
+
+export const campaignPhotoSchema: z.ZodType<CampaignPhoto> = z.object({ id: text, url: text, createdAt: text });
 
 const campaignBeaches = z.array(
   z.object({
@@ -109,7 +115,7 @@ export const campaignDetailsSchema: z.ZodType<Omit<CampaignDetails, 'permissions
   editStatus: campaignStatus,
   vacancies: z.number().nullable(),
   hasStarted: z.boolean(),
-  organizer: person.extend({ email: text.optional() }).nullable(),
+  organizer: person.extend({ entityName: nullableText.optional(), entityEmail: nullableText.optional(), email: text.optional() }).nullable(),
   beaches: campaignBeaches,
   metrics: z.object({
     beachesCount: amount,

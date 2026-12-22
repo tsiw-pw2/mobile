@@ -16,12 +16,18 @@ export type Profile = {
   phone: string | null;
   avatarUrl: string | null;
   birthDate: string | null;
+  // Grupo ou entidade de quem organiza.
+  entityName?: string | null;
+  entityMunicipality?: string | null;
+  entityEmail?: string | null;
   role?: Role;
   isAdmin: boolean;
   isOrganizer: boolean;
   isBlocked: boolean;
   createdAt?: string;
 };
+
+export type CampaignPhoto = { id: string; url: string; createdAt: string };
 
 export type CampaignStatusKey =
   | 'planeada'
@@ -106,7 +112,7 @@ export type CampaignDetails = {
   vacancies: number | null;
   hasStarted: boolean;
   // O email só vem para o próprio organizador e para administradores.
-  organizer: { id: string; name: string; email?: string } | null;
+  organizer: { id: string; name: string; entityName?: string | null; entityEmail?: string | null; email?: string } | null;
   beaches: CampaignBeach[];
   metrics: CampaignMetrics;
   viewerCanPostComment: boolean;
