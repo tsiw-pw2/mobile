@@ -90,6 +90,20 @@ export function enrollmentBlockMessage(profile: Profile | null): string | null {
   return null;
 }
 
+// Motivos da própria campanha (e não do perfil) que impedem a inscrição.
+export function campaignBlockMessage(campaign: Pick<CampaignDetails, 'editStatus' | 'viewerEnrollBlockReason'>): string | null {
+  if (!ENROLLABLE_STATUSES.has(campaign.editStatus)) return 'Esta campanha não está a aceitar inscrições.';
+  if (campaign.viewerEnrollBlockReason === 'campaign_started') return 'Esta campanha já começou.';
+  if (campaign.viewerEnrollBlockReason === 'campaign_full') return 'Esta campanha já não tem vagas.';
+  return null;
+}
+
+export function vacanciesLabel(vacancies: number, enrolled: number): string {
+  const free = Math.max(0, vacancies - enrolled);
+  if (free === 0) return `Sem vagas (${vacancies} no total)`;
+  return `${free} ${free === 1 ? 'vaga livre' : 'vagas livres'} de ${vacancies}`;
+}
+
 // --- Distritos (códigos aceites pela API) ---
 
 export const DISTRICTS: { code: string; label: string }[] = [
@@ -205,6 +219,7 @@ const API_MESSAGES: Record<string, string> = {
   'Phone must contain digits only': 'O telefone só pode conter dígitos.',
   'Invalid campaign dates': 'Datas da campanha inválidas.',
   'End date must be on or after start date': 'A data de fim não pode ser anterior ao início.',
+  'Invalid vacancies': 'Número de vagas inválido.',
   'Municipality is required': 'Indica o concelho.',
   'District is required': 'Escolhe o distrito.',
   'Invalid district': 'Distrito inválido.',

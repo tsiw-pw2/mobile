@@ -20,13 +20,14 @@ import { useAuth } from '@/context/AuthContext';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import {
   CAMPAIGN_STATUSES,
-  ENROLLABLE_STATUSES,
+  campaignBlockMessage,
   enrollmentBlockMessage,
   formatDate,
   formatKg,
   registrationStatusTone,
   registrationStatusLabel,
   statusInfo,
+  vacanciesLabel,
 } from '@/lib/domain';
 import { colors, palette, radius, shadows, spacing } from '@/lib/theme';
 
@@ -52,9 +53,9 @@ export default function CampaignScreen() {
   const reg = campaign.viewerRegistration;
   const hasActiveRegistration = reg != null && reg.status !== 2;
   const status = statusInfo(campaign.editStatus);
-  const blockMessage = enrollmentBlockMessage(profile);
-  const canEnroll =
-    !isOrganizer && !hasActiveRegistration && ENROLLABLE_STATUSES.has(campaign.editStatus) && !blockMessage;
+  const campaignBlock = campaignBlockMessage(campaign);
+  const profileBlock = enrollmentBlockMessage(profile);
+  const canEnroll = !isOrganizer && !hasActiveRegistration && !campaignBlock && !profileBlock;
 
   async function handleEnroll() {
     try {
@@ -65,6 +66,8 @@ export default function CampaignScreen() {
       });
     } catch (e) {
       tray.error(e);
+      // A última vaga pode ter sido ocupada entretanto.
+      void refetch();
     }
   }
 
@@ -146,6 +149,9 @@ export default function CampaignScreen() {
       <InfoRow icon="calendar-outline" text={dates} />
       {campaign.meetingTime ? <InfoRow icon="time-outline" text={`Encontro às ${campaign.meetingTime.slice(0, 5)}`} /> : null}
       <InfoRow icon="flag-outline" text={campaign.meetingLocation} />
+      {campaign.vacancies != null ? (
+        <InfoRow icon="people-outline" text={vacanciesLabel(campaign.vacancies, campaign.metrics.registrationsCount)} />
+      ) : null}
       {campaign.organizer ? <InfoRow icon="person-outline" text={`Organizado por ${campaign.organizer.name}`} /> : null}
 
       {campaign.description && campaign.description !== campaign.meetingLocation ? (
@@ -194,12 +200,8 @@ export default function CampaignScreen() {
           ) : (
             <>
               <Text style={styles.actionTitle}>Inscrições</Text>
-              <Text style={styles.muted}>
-                {!ENROLLABLE_STATUSES.has(campaign.editStatus)
-                  ? 'Esta campanha não está a aceitar inscrições.'
-                  : (blockMessage ?? 'Não é possível inscrever-te nesta campanha.')}
-              </Text>
-              {blockMessage && ENROLLABLE_STATUSES.has(campaign.editStatus) ? (
+              <Text style={styles.muted}>{campaignBlock ?? profileBlock}</Text>
+              {!campaignBlock ? (
                 <Button title="Completar perfil" variant="secondary" small onPress={() => router.push('/profile/edit')} style={{ marginTop: spacing.md }} />
               ) : null}
             </>

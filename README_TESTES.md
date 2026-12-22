@@ -1,7 +1,10 @@
-# Testes manuais no iPhone
+# Testes a fazer na app móvel
 
-Lista a percorrer no fim, no Expo Go, com o iPhone e o Mac na mesma rede Wi-Fi.
-Só tem o que não dá para testar num browser. Cresce a cada passo do plano.
+Lista do que tens de testar à mão no iPhone. É atualizada em cada passo do plano.
+O resto já foi testado de forma automática, no browser ou na API.
+
+**Como abrir:** Expo Go no iPhone, na mesma rede Wi-Fi do Mac, com a API e o Expo ligados.
+**Como usar:** troca `[ ]` por `[x]` quando passar. Se falhar, escreve ao lado o que aconteceu.
 
 ## Base
 - [ ] A app abre no Expo Go e o mapa mostra as praias com campanha.
@@ -32,3 +35,11 @@ Só tem o que não dá para testar num browser. Cresce a cada passo do plano.
 - [ ] Nova praia: dá para deslizar o ecrã e mover o mapa sem um atrapalhar o outro.
 - [ ] Eliminar uma praia de teste (não uma que esteja em campanhas).
 - [ ] VoiceOver ligado: botões só com ícone e campos dizem o que são.
+
+## Passo 6: vagas e regras das campanhas
+- [ ] Nova campanha com 2 vagas: o campo "Vagas" abre o teclado numérico e o detalhe mostra "2 vagas livres de 2".
+- [ ] Com duas contas (iPhone e web), ocupar as vagas: a terceira pessoa vê "Esta campanha já não tem vagas."
+- [ ] Cancelar uma inscrição: a vaga volta a aparecer livre ao puxar o ecrã para baixo.
+- [ ] Registar recolha numa campanha futura: aparece "Ainda não começou".
+- [ ] Eliminar uma praia usada numa campanha: o painel explica que não é possível.
+- [ ] Entrar com a mesma conta no iPhone e na web: nenhuma das duas perde a sessão, nem no dia seguinte.

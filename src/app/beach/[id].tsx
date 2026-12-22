@@ -18,7 +18,7 @@ export default function EditBeachScreen() {
   async function handleDelete() {
     const deleted = await tray.ask({
       title: 'Eliminar praia?',
-      message: 'Deixa de aparecer na lista, no mapa e nas campanhas que a usam. Esta ação não pode ser desfeita.',
+      message: 'Deixa de aparecer na lista e no mapa. Só podes eliminar praias que não estejam em campanhas. Esta ação não pode ser desfeita.',
       icon: 'trash-outline',
       confirmLabel: 'Eliminar',
       destructive: true,

@@ -9,7 +9,7 @@ import { CampaignFields } from '@/components/CampaignFields';
 import { FormError, FormScroll } from '@/components/form';
 import { Button, Chip } from '@/components/ui';
 import { CAMPAIGN_STATUSES, DISTRICTS, districtCodeFromLabel, errorMessage } from '@/lib/domain';
-import { campaignForm, showServerError } from '@/lib/forms';
+import { campaignDraft, campaignForm, showServerError } from '@/lib/forms';
 import { colors, spacing } from '@/lib/theme';
 
 export default function NewCampaignScreen() {
@@ -24,6 +24,7 @@ export default function NewCampaignScreen() {
       endDate: '',
       meetingTime: '09:00',
       information: '',
+      vacancies: '',
       status: 'aberta_inscricoes' as const,
       district: '',
       beachIds: [],
@@ -45,7 +46,7 @@ export default function NewCampaignScreen() {
 
   const submit = handleSubmit(async (values) => {
     try {
-      const created = await create.mutateAsync({ ...values, endDate: values.endDate || values.startDate });
+      const created = await create.mutateAsync(campaignDraft(values));
       router.replace(`/campaign/${created.id}`);
     } catch (e) {
       showServerError(e, values, setError);

@@ -72,6 +72,11 @@ const campaignFields = {
   endDate: z.string(),
   meetingTime: z.string().min(1, 'Indica a hora de encontro.'),
   information: z.string().trim().max(8000, 'O texto é demasiado longo.'),
+  // Vazio significa "sem limite".
+  vacancies: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 100000), 'Indica um número entre 1 e 100 000.'),
 };
 
 const endsAfterStart = (v: { startDate: string; endDate: string }) =>
@@ -95,6 +100,15 @@ export const campaignForm = z
 export const campaignEditForm = z.object(campaignFields).refine(endsAfterStart, endDateRule);
 
 export type CampaignEditValues = z.infer<typeof campaignEditForm>;
+
+// Do formulário para a API: sem data de fim, a campanha dura um dia.
+export function campaignDraft<T extends CampaignEditValues>(values: T) {
+  return {
+    ...values,
+    endDate: values.endDate || values.startDate,
+    vacancies: values.vacancies ? Number(values.vacancies) : null,
+  };
+}
 
 // --- Praias ---
 
@@ -144,7 +158,6 @@ const FIELD_BY_MESSAGE: Record<string, string> = {
   'Invalid phone length': 'phone',
   'Phone must contain digits only': 'phone',
   'Invalid current password': 'current',
-  'Já existe uma praia com este nome.': 'name',
   'Name or municipality too long': 'name',
   'Municipality is required': 'municipality',
   'District is required': 'district',
@@ -152,6 +165,7 @@ const FIELD_BY_MESSAGE: Record<string, string> = {
   'Invalid latitude': 'latitude',
   'Invalid longitude': 'longitude',
   'End date must be on or after start date': 'endDate',
+  'Invalid vacancies': 'vacancies',
 };
 
 // Mostrar o erro do servidor junto do campo a que pertence, se o formulário o tiver; senão, por cima do botão.

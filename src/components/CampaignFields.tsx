@@ -28,6 +28,7 @@ export function CampaignFields() {
         </View>
       </View>
       <FormDateField control={control} name="meetingTime" mode="time" label="Hora de encontro" />
+      <FormField control={control} name="vacancies" label="Vagas" keyboardType="number-pad" placeholder="Sem limite" />
       <FormField
         control={control}
         name="information"

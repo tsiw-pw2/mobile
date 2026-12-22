@@ -145,6 +145,7 @@ export async function createCampaign(draft: {
   endDate: string;
   status: CampaignStatusKey;
   information: string;
+  vacancies: number | null;
   district: string;
   beachIds: string[];
 }): Promise<CampaignListItem> {
@@ -158,6 +159,7 @@ export type CampaignChanges = Partial<{
   endDate: string;
   status: CampaignStatusKey;
   information: string;
+  vacancies: number | null;
 }>;
 
 // O PATCH da API exige o corpo completo da campanha: juntamos as alterações aos dados atuais.

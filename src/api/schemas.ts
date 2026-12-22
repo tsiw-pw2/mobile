@@ -65,6 +65,8 @@ export const campaignDetailsSchema: z.ZodType<Omit<CampaignDetails, 'permissions
   districtCode: nullableText,
   status: z.number(),
   editStatus: campaignStatus,
+  vacancies: z.number().nullable(),
+  hasStarted: z.boolean(),
   organizer: person.extend({ email: text.optional() }).nullable(),
   beaches: z.array(
     z.object({
@@ -90,6 +92,7 @@ export const campaignDetailsSchema: z.ZodType<Omit<CampaignDetails, 'permissions
     wasteByType: z.array(z.object({ typeName: text, units: amount, weightKg: amount })),
   }),
   viewerCanPostComment: z.boolean(),
+  viewerEnrollBlockReason: nullableText,
   viewerRegistration: z
     .object({ id: text, role: z.number(), status: z.number(), attendance: z.boolean().nullable() })
     .nullable(),

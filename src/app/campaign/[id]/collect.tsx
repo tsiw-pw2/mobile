@@ -39,6 +39,15 @@ export default function CollectScreen() {
       />
     );
   }
+  if (!campaign.hasStarted) {
+    return (
+      <EmptyState
+        icon="time-outline"
+        title="Ainda não começou"
+        message="Só podes registar recolhas depois da data e hora de início da campanha."
+      />
+    );
+  }
 
   return <CollectForm campaign={campaign} wasteItems={waste.items} />;
 }

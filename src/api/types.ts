@@ -98,11 +98,16 @@ export type CampaignDetails = {
   districtCode: string | null;
   status: number;
   editStatus: CampaignStatusKey;
+  // null = sem limite
+  vacancies: number | null;
+  hasStarted: boolean;
   // O email só vem para o próprio organizador e para administradores.
   organizer: { id: string; name: string; email?: string } | null;
   beaches: CampaignBeach[];
   metrics: CampaignMetrics;
   viewerCanPostComment: boolean;
+  // Código do motivo pelo qual o utilizador não se pode inscrever; null se puder.
+  viewerEnrollBlockReason: string | null;
   viewerRegistration: ViewerRegistration | null;
   permissions: CampaignPermissions;
 };

@@ -111,3 +111,7 @@ Palavra-passe: `Demo2026!`
   (cookie de refresh gerido pelo sistema); se falhar, volta ao ecrã de login.
 - As funcionalidades de backoffice do administrador (gestão de utilizadores e de categorias de resíduos)
   ficaram de fora da app móvel; continuam disponíveis no frontend web.
+
+## Testes manuais
+
+A lista do que testar no iPhone está em [README_TESTES.md](README_TESTES.md).

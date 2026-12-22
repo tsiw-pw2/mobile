@@ -8,7 +8,7 @@ import { CampaignFields } from '@/components/CampaignFields';
 import { FormError, FormScroll } from '@/components/form';
 import { Button, EmptyState, ErrorState, InfoRow, Loading } from '@/components/ui';
 import { campaignInformation } from '@/lib/domain';
-import { campaignEditForm, showServerError } from '@/lib/forms';
+import { campaignDraft, campaignEditForm, showServerError } from '@/lib/forms';
 import { colors, spacing } from '@/lib/theme';
 
 export default function EditCampaignScreen() {
@@ -39,12 +39,13 @@ function EditForm({ campaign }: { campaign: CampaignDetails }) {
       endDate: campaign.endDate === campaign.startDate ? '' : campaign.endDate,
       meetingTime: campaign.meetingTime?.slice(0, 5) ?? '',
       information: campaignInformation(campaign),
+      vacancies: campaign.vacancies?.toString() ?? '',
     },
   });
 
   const save = form.handleSubmit(async (values) => {
     try {
-      await update.mutateAsync({ campaign, changes: { ...values, endDate: values.endDate || values.startDate } });
+      await update.mutateAsync({ campaign, changes: campaignDraft(values) });
       router.back();
     } catch (e) {
       showServerError(e, values, form.setError);
