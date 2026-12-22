@@ -52,51 +52,7 @@ src/
 
 ## Como correr
 
-### 1. API
-
-Na pasta [`../api`](../api), seguir o [README da API](../api/README.md): MySQL, `pnpm install --no-frozen-lockfile`,
-`.env`, `pnpm run dev` e `pnpm run db:seed` para ter dados de demonstração.
-
-Por defeito a API escuta apenas em `127.0.0.1`. **Para testar num telemóvel físico**, acrescentar ao
-`api/.env`:
-
-```
-HOST=0.0.0.0
-```
-
-(O `app.js` da API já lê esta variável; não é preciso alterar código.)
-
-### 2. App
-
-```bash
-npm install
-cp .env.example .env
-npx expo start
-```
-
-Em desenvolvimento, deixar `EXPO_PUBLIC_API_URL` vazio: a app descobre o endereço sozinha e continua a
-funcionar quando o computador muda de rede.
-
-| Onde | Endereço usado com a variável vazia |
-| ---- | ----------------------------------- |
-| Emulador Android | `http://10.0.2.2:3000` |
-| Simulador iOS | `http://127.0.0.1:3000` |
-| Telemóvel com Expo Go | `http://<IP-do-computador>:3000` (o mesmo IP do Metro) |
-
-Um APK gerado com o EAS não tem Metro para detetar o IP: usa o endereço definido em `eas.json`.
-
-
-Depois, no terminal do Expo: `a` (Android), `i` (iOS) ou ler o QR code com a app Expo Go.
-
-### Contas de demonstração (após o seed da API)
-
-Palavra-passe: `Demo2026!`
-
-| Email | Perfil |
-| ----- | ------ |
-| `admin@demo.pt` | Administrador |
-| `organizador@demo.pt` | Organizador |
-| `voluntario2@demo.pt` | Voluntário (pode inscrever-se na campanha de Espinho) |
+Vê o [COMO_RODAR.md](COMO_RODAR.md): instalar, preparar a API e os dados de teste, e abrir no telemóvel.
 
 ## Comandos úteis
 
@@ -110,8 +66,7 @@ Palavra-passe: `Demo2026!`
 
 - O JWT fica no `SecureStore`. Quando expira, a app tenta renová-lo com `PATCH /sessions/current`
   (cookie de refresh gerido pelo sistema); se falhar, volta ao ecrã de login.
-- As funcionalidades de backoffice do administrador (gestão de utilizadores e de categorias de resíduos)
-  ficaram de fora da app móvel; continuam disponíveis no frontend web.
+- A gestão de pessoas e os pedidos para organizar estão na app. A gestão das categorias de resíduos continua só na web.
 
 ## Testes manuais
 
