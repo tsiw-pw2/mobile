@@ -135,12 +135,20 @@ export const beachForm = z.object({
 
 // --- Recolhas ---
 
+export const parseWeight = (value: string) => Number(value.trim().replace(',', '.'));
+
 export const collectionForm = z.object({
   beachId: z.string().min(1, 'Escolhe a praia.'),
   wasteId: z.string().min(1, 'Escolhe o tipo de resíduo.'),
   quantity: z.string().trim().regex(/^0*[1-9]\d*$/, 'A quantidade deve ser um número inteiro positivo.'),
-  // Aceita vírgula ou ponto; vazio significa "calcular uma estimativa".
-  weight: z.string().trim().regex(/^(\d+([.,]\d+)?)?$/, 'Peso inválido.'),
+  // Em quilos, com vírgula ou ponto.
+  weight: z
+    .string()
+    .trim()
+    .min(1, { error: 'Indica o peso em quilos.', abort: true })
+    .regex(/^\d+([.,]\d+)?$/, { error: 'Peso inválido.', abort: true })
+    .refine((v) => parseWeight(v) >= 0.001, 'O peso deve ser maior do que zero.')
+    .refine((v) => parseWeight(v) < 100_000, 'O peso é demasiado alto.'),
 });
 
 // --- Erros da API ---

@@ -171,7 +171,8 @@ export function formatDateTime(iso: string | null | undefined): string {
 export function formatKg(value: number | string | null | undefined): string {
   const n = Number(value ?? 0);
   if (!Number.isFinite(n)) return '—';
-  return `${n.toLocaleString('pt-PT', { maximumFractionDigits: 1 })} kg`;
+  // Abaixo de 1 kg mostra os gramas: um punhado de beatas não é "0 kg".
+  return `${n.toLocaleString('pt-PT', { maximumFractionDigits: n < 1 ? 3 : 1 })} kg`;
 }
 
 export function initials(name: string | null | undefined): string {

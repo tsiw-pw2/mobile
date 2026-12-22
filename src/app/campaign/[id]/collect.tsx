@@ -8,7 +8,7 @@ import { useCampaign, useCreateWasteCollection, useWasteItems } from '@/api/quer
 import type { CampaignDetails, WasteItem } from '@/api/types';
 import { FormError, FormField, FormScroll } from '@/components/form';
 import { Button, Chip, EmptyState, ErrorState, Loading } from '@/components/ui';
-import { collectionForm, showServerError } from '@/lib/forms';
+import { collectionForm, parseWeight, showServerError } from '@/lib/forms';
 import { colors, spacing } from '@/lib/theme';
 
 export default function CollectScreen() {
@@ -83,7 +83,7 @@ function CollectForm({ campaign, wasteItems }: { campaign: CampaignDetails; wast
           beachId: values.beachId,
           wasteId: values.wasteId,
           unitQuantity: Number(values.quantity),
-          actualWeightKg: values.weight ? Number(values.weight.replace(',', '.')) : null,
+          actualWeightKg: parseWeight(values.weight),
         },
       });
       router.back();
@@ -141,8 +141,7 @@ function CollectForm({ campaign, wasteItems }: { campaign: CampaignDetails; wast
             name="weight"
             label="Peso real (kg)"
             keyboardType="decimal-pad"
-            placeholder="Opcional"
-            hint="Sem peso, é calculada uma estimativa."
+            placeholder="Ex.: 2,5"
           />
         </View>
       </View>

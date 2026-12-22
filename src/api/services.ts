@@ -251,7 +251,7 @@ export async function listWasteCollections(campaignId: string, page = 1) {
 
 export async function createWasteCollection(
   campaignId: string,
-  body: { beachId: string; wasteId: string; unitQuantity: number; actualWeightKg?: number | null },
+  body: { beachId: string; wasteId: string; unitQuantity: number; actualWeightKg: number },
 ): Promise<void> {
   await api(`/campaigns/${campaignId}/waste-collections`, { method: 'POST', body });
 }

@@ -15,7 +15,7 @@ Projeto de Computação Móvel e Ubíqua — TSIW / ESMAD 2026/27.
 | Campanhas | Lista com pesquisa, filtros por estado, distrito, praia e data, "As minhas" e scroll infinito | Todos |
 | Detalhe da campanha | Datas, ponto de encontro, organizador, métricas, praias, resíduos por tipo | Todos |
 | Inscrição | Inscrever-se e cancelar inscrição (idade mínima de 16 anos) | Voluntário |
-| Recolhas | Registar recolhas de resíduos (praia, resíduo, quantidade, peso) e ver o histórico | Organizador, admin (inscritos confirmados só consultam) |
+| Recolhas | Registar recolhas de resíduos (praia, resíduo, quantidade e peso em kg, obrigatório) e ver o histórico | Organizador, admin (inscritos confirmados só consultam) |
 | Comentários | Comentar campanhas concluídas; ocultar/mostrar comentários | Todos / organizador |
 | Gestão de inscrições | Confirmar, recusar e marcar presença dos voluntários | Organizador, admin |
 | Gestão de campanhas | Criar campanha, mudar estado, eliminar | Organizador, admin |
