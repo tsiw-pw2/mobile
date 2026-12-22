@@ -10,18 +10,21 @@ import { Text } from '@/components/Text';
 import { Button, Field, FieldLabel, fieldStyles, inputBackground, type FieldProps } from '@/components/ui';
 import { fullDate } from '@/lib/domain';
 import { DRAWER_CLOSE, DRAWER_OPEN } from '@/lib/motion';
-import { colors, palette, radius, spacing, type } from '@/lib/theme';
+import { colors, CONTROL_HEIGHT, palette, radius, spacing, type } from '@/lib/theme';
 
 // --- Página de formulário: mantém o campo ativo acima do teclado ---
 
-export function FormScroll({ children, contentContainerStyle }: Pick<React.ComponentProps<typeof KeyboardAwareScrollView>, 'children' | 'contentContainerStyle'>) {
+type FormScrollProps = Pick<React.ComponentProps<typeof KeyboardAwareScrollView>, 'children' | 'contentContainerStyle' | 'refreshControl'> & {
+  // Quanto o rodapé ocupa acima do teclado.
+  footerHeight: number;
+};
+
+// Sem rodapé, deixa à vista o botão que vem logo a seguir ao campo (por exemplo, "Publicar" nos comentários).
+const INLINE_BUTTON = CONTROL_HEIGHT + spacing.md;
+
+export function FormScroll({ children, footerHeight, ...props }: FormScrollProps) {
   return (
-    <KeyboardAwareScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={contentContainerStyle}
-      keyboardShouldPersistTaps="handled"
-      bottomOffset={spacing.xl}
-    >
+    <KeyboardAwareScrollView {...props} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" bottomOffset={spacing.xl + (footerHeight || INLINE_BUTTON)}>
       {children}
     </KeyboardAwareScrollView>
   );

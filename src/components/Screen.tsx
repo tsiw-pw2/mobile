@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FormScroll } from '@/components/form';
 import { Text } from '@/components/Text';
@@ -58,7 +58,7 @@ type ScreenProps = HeaderProps & {
   children?: ReactNode;
   // Fica preso em baixo e sobe com o teclado.
   footer?: ReactNode;
-  // Formulários compridos: a página desliza até ao campo ativo.
+  // Páginas com campos e sem rodapé: deslizam até ao campo ativo. Com rodapé, já o fazem.
   form?: boolean;
   // Quando o conteúdo já é uma lista ou trata do seu próprio scroll.
   fixed?: boolean;
@@ -68,31 +68,41 @@ type ScreenProps = HeaderProps & {
   contentStyle?: StyleProp<ViewStyle>;
 };
 
+// Espaço entre o rodapé e o teclado aberto.
+const KEYBOARD_GAP = spacing.md;
+
 export function Screen({ children, footer, form, fixed, background = colors.background, bottomSpace, refreshControl, contentStyle, ...header }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const keyboardOpen = useKeyboardState((state) => state.isVisible);
+  const [footerHeight, setFooterHeight] = useState(0);
   const bottom = bottomSpace ?? Math.max(insets.bottom, spacing.lg);
   const content = [styles.content, { paddingBottom: footer ? spacing.lg : bottom + spacing.lg }, contentStyle];
-  const page = (
+  // Com o teclado aberto, o rodapé perde a margem de baixo e fica logo acima dele.
+  const lowered = bottom - KEYBOARD_GAP;
+  return (
     <View style={[styles.page, { paddingTop: insets.top + spacing.sm, backgroundColor: background }]}>
       <ScreenHeader {...header} />
       {fixed ? (
         <View style={{ flex: 1 }}>{children}</View>
-      ) : form ? (
-        <FormScroll contentContainerStyle={content}>{children}</FormScroll>
+      ) : form || footer ? (
+        <FormScroll contentContainerStyle={content} refreshControl={refreshControl} footerHeight={footer ? footerHeight - lowered : 0}>
+          {children}
+        </FormScroll>
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={content} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
           {children}
         </ScrollView>
       )}
-      {footer ? <View style={[styles.footer, { paddingBottom: keyboardOpen ? spacing.md : bottom }]}>{footer}</View> : null}
+      {footer ? (
+        // Acompanha o teclado, imagem a imagem, para o botão principal estar sempre à mão.
+        <KeyboardStickyView
+          offset={{ opened: lowered }}
+          onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+          style={[styles.footer, { paddingBottom: bottom, backgroundColor: background }]}
+        >
+          {footer}
+        </KeyboardStickyView>
+      ) : null}
     </View>
-  );
-  if (!footer || form) return page;
-  return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: background }}>
-      {page}
-    </KeyboardAvoidingView>
   );
 }
 
