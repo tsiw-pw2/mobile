@@ -143,7 +143,8 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
             <Stack.Screen name="campaign/[id]/summary" />
           </Stack.Protected>
           <Stack.Protected guard={roleOf(profile) === 'admin'}>
-            <Stack.Screen name="requests" />
+            {/* Aqui, deslizar para a direita aprova: não pode também voltar atrás. */}
+            <Stack.Screen name="requests" options={{ gestureEnabled: false }} />
             <Stack.Screen name="people/[id]/index" />
             <Stack.Screen name="people/[id]/block" />
             <Stack.Screen name="people/[id]/campaigns" />
