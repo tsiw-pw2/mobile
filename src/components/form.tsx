@@ -1,13 +1,15 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { format, isValid, parse } from 'date-fns';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useController, type Control, type FieldPathByValue, type FieldValues } from 'react-hook-form';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardController } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
 import { Button, Field, FieldLabel, fieldStyles, inputBackground, type FieldProps } from '@/components/ui';
 import { fullDate } from '@/lib/domain';
+import { DRAWER_CLOSE, DRAWER_OPEN } from '@/lib/motion';
 import { colors, palette, radius, spacing, type } from '@/lib/theme';
 
 // --- Página de formulário: mantém o campo ativo acima do teclado ---
@@ -75,9 +77,30 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
   const parsed = field.value ? parse(field.value, VALUE_FORMAT[mode], new Date()) : null;
   const current = parsed && isValid(parsed) ? parsed : null;
 
+  const progress = useSharedValue(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const panel = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.get()) * PANEL_TRAVEL }] }));
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  // O painel desce antes de sair do ecrã.
+  function close() {
+    if (timer.current) return;
+    progress.set(withTiming(0, DRAWER_CLOSE));
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setDraft(null);
+    }, DRAWER_CLOSE.duration);
+  }
+
   function commit(date: Date | null) {
     field.onChange(date ? format(date, VALUE_FORMAT[mode]) : '');
-    setDraft(null);
+    if (draft) close();
   }
 
   function open() {
@@ -122,9 +145,17 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
       {error ? <Text style={fieldStyles.errorText}>{error}</Text> : hint ? <Text style={fieldStyles.hint}>{hint}</Text> : null}
 
       {/* Modal próprio: um painel na raiz da app não abre por cima dos ecrãs que já são modais no iPhone. */}
-      <Modal visible={draft != null} transparent animationType="fade" onRequestClose={() => setDraft(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setDraft(null)} accessibilityLabel="Fechar" />
-        <View style={[styles.panel, { bottom: Math.max(insets.bottom, spacing.md) }]} accessibilityViewIsModal>
+      <Modal visible={draft != null} transparent animationType="none" statusBarTranslucent onRequestClose={close}>
+        <Animated.View style={[styles.backdrop, backdrop]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Fechar" />
+        </Animated.View>
+        <Animated.View
+          onLayout={() => {
+            if (!timer.current) progress.set(withTiming(1, DRAWER_OPEN));
+          }}
+          style={[styles.panel, { bottom: Math.max(insets.bottom, spacing.md) }, panel]}
+          accessibilityViewIsModal
+        >
           <Text style={styles.title}>{label}</Text>
           {draft ? (
             <DateTimePicker
@@ -144,14 +175,14 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
               {clearable && current ? (
                 <Button title="Limpar" variant="secondary" onPress={() => commit(null)} />
               ) : (
-                <Button title="Cancelar" variant="secondary" onPress={() => setDraft(null)} />
+                <Button title="Cancelar" variant="secondary" onPress={close} />
               )}
             </View>
             <View style={{ flex: 1 }}>
               <Button title="Confirmar" onPress={() => commit(draft)} />
             </View>
           </View>
-        </View>
+        </Animated.View>
       </Modal>
     </View>
   );
@@ -167,6 +198,9 @@ export function FormError({ children, style }: { children?: ReactNode; style?: R
     </Text>
   );
 }
+
+// Mais do que a altura do painel, para sair por completo.
+const PANEL_TRAVEL = 480;
 
 const styles = StyleSheet.create({
   trigger: { justifyContent: 'center' },

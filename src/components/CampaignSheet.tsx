@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePublicCampaign } from '@/api/queries';
 import type { MapPin } from '@/api/types';
@@ -12,7 +12,7 @@ import { Text } from '@/components/Text';
 import { Button, Card, ErrorState, IconButton, Loading, Row } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { canManage, shortDay } from '@/lib/domain';
-import { SPRING_SHEET } from '@/lib/motion';
+import { DRAWER_CLOSE, DRAWER_OPEN, SPRING_SHEET } from '@/lib/motion';
 import { colors, palette, radius, shadows, spacing, type } from '@/lib/theme';
 
 type Props = {
@@ -23,7 +23,9 @@ type Props = {
   onClose: () => void;
 };
 
-const CLOSE_MS = 180;
+// Sobe ao aparecer e desce sempre que sai, seja qual for o botão que a fecha.
+const ENTER = SlideInDown.duration(DRAWER_OPEN.duration).easing(DRAWER_OPEN.easing);
+const EXIT = SlideOutDown.duration(DRAWER_CLOSE.duration).easing(DRAWER_CLOSE.easing);
 // Arrasto a partir do qual a folha muda de tamanho.
 const DRAG_PX = 60;
 const HALF_HEIGHT = 470;
@@ -37,21 +39,13 @@ export function CampaignSheet({ pin, campaignId, registered, onOpenCampaign, onC
   const [expanded, setExpanded] = useState(false);
 
   const fullHeight = height - insets.top - 56;
-  const sheetHeight = useSharedValue(0);
   const target = expanded ? fullHeight : Math.min(HALF_HEIGHT + insets.bottom, fullHeight);
+  const sheetHeight = useSharedValue(target);
   const animated = useAnimatedStyle(() => ({ height: sheetHeight.get() }));
 
   useEffect(() => {
     sheetHeight.set(withSpring(target, SPRING_SHEET));
   }, [target, sheetHeight]);
-
-  function close() {
-    sheetHeight.set(
-      withTiming(0, { duration: CLOSE_MS }, (finished) => {
-        if (finished) runOnJS(onClose)();
-      }),
-    );
-  }
 
   const pan = PanResponder.create({
     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 6,
@@ -59,13 +53,13 @@ export function CampaignSheet({ pin, campaignId, registered, onOpenCampaign, onC
     onPanResponderRelease: (_e, g) => {
       if (g.dy < -DRAG_PX && !expanded) return setExpanded(true);
       if (g.dy > DRAG_PX && expanded) return setExpanded(false);
-      if (g.dy > DRAG_PX) return close();
+      if (g.dy > DRAG_PX) return onClose();
       sheetHeight.set(withSpring(target, SPRING_SHEET));
     },
   });
 
   return (
-    <Animated.View style={[styles.sheet, animated]} accessibilityViewIsModal>
+    <Animated.View entering={ENTER} exiting={EXIT} style={[styles.sheet, animated]} accessibilityViewIsModal>
       <View {...pan.panHandlers}>
         <Pressable
           onPress={() => setExpanded((e) => !e)}
@@ -84,7 +78,7 @@ export function CampaignSheet({ pin, campaignId, registered, onOpenCampaign, onC
               </Text>
               {campaign.organizerName ? <Text style={styles.soft}>Organizada por {campaign.organizerName}</Text> : null}
             </View>
-            {expanded ? <IconButton icon="x" label="Fechar" onPress={close} /> : null}
+            {expanded ? <IconButton icon="x" label="Fechar" onPress={onClose} /> : null}
           </View>
         ) : null}
       </View>

@@ -102,8 +102,9 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
   return (
     <>
       <StatusBar style="dark" />
-      {/* Cada ecrã desenha o seu topo (components/Screen.tsx). Sem transições entre páginas. */}
-      <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: colors.background } }}>
+      {/* Cada ecrã desenha o seu topo (components/Screen.tsx). As sub-rotas entram pela direita e saem
+          para a direita, como no iOS; entre separadores não há animação. */}
+      <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', contentStyle: { backgroundColor: colors.background } }}>
         {/* O mapa e o registo são públicos. O registo continua aberto depois de criar a conta, para fazer a inscrição. */}
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="register" />

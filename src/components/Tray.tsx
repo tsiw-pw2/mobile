@@ -9,7 +9,7 @@ import { Text } from '@/components/Text';
 import { PressableScale } from '@/components/PressableScale';
 import { Button, IconButton } from '@/components/ui';
 import { errorMessage } from '@/lib/domain';
-import { SPRING_SHEET, SPRING_SNAPPY } from '@/lib/motion';
+import { DRAWER_CLOSE, DRAWER_OPEN, SPRING_SHEET, SPRING_SNAPPY } from '@/lib/motion';
 import { colors, palette, radius, spacing, type } from '@/lib/theme';
 
 // Painel flutuante que substitui os alertas do sistema. A pergunta, o progresso e o resultado
@@ -54,9 +54,9 @@ type Step =
   | { kind: 'choose'; options: ChooseOptions }
   | { kind: 'success' | 'error'; message: Message };
 
-const CLOSE_MS = 200;
 const SUCCESS_MS = 1900;
-const OFFSCREEN = 520;
+// Folga para o painel sair por completo, com a margem de baixo.
+const OFFSCREEN_GAP = 80;
 
 const TrayContext = createContext<Tray | null>(null);
 
@@ -72,13 +72,16 @@ export function TrayProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settle = useRef<((confirmed: boolean) => void) | null>(null);
+  // Cada abertura tem um número: obriga o conteúdo a medir-se de novo, e é a medição que faz o painel subir.
+  const [opening, setOpening] = useState(0);
+  const isOpen = useRef(false);
   const progress = useSharedValue(0);
   const height = useSharedValue(0);
 
   const backdrop = useAnimatedStyle(() => ({ opacity: Math.min(progress.get(), 1) }));
   const sheet = useAnimatedStyle(() => ({
     height: height.get(),
-    transform: [{ translateY: (1 - progress.get()) * OFFSCREEN }],
+    transform: [{ translateY: (1 - progress.get()) * (height.get() + OFFSCREEN_GAP) }],
   }));
 
   useEffect(
@@ -91,15 +94,16 @@ export function TrayProvider({ children }: { children: ReactNode }) {
   const close = useCallback(
     (confirmed: boolean) => {
       if (timer.current) clearTimeout(timer.current);
-      progress.set(withTiming(0, { duration: CLOSE_MS }));
+      progress.set(withTiming(0, DRAWER_CLOSE));
       timer.current = setTimeout(() => {
         timer.current = null;
+        isOpen.current = false;
         setStep(null);
         height.set(0);
         const done = settle.current;
         settle.current = null;
         done?.(confirmed);
-      }, CLOSE_MS);
+      }, DRAWER_CLOSE.duration);
     },
     [progress, height],
   );
@@ -110,7 +114,12 @@ export function TrayProvider({ children }: { children: ReactNode }) {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
       setStep(next);
-      progress.set(withSpring(1, SPRING_SHEET));
+      if (!isOpen.current) {
+        isOpen.current = true;
+        setOpening((n) => n + 1);
+      } else if (height.get() > 0) {
+        progress.set(withTiming(1, DRAWER_OPEN));
+      }
       if (next.kind === 'ask' || next.kind === 'choose') return;
       const ok = next.kind === 'success';
       void Haptics.notificationAsync(
@@ -119,7 +128,7 @@ export function TrayProvider({ children }: { children: ReactNode }) {
       AccessibilityInfo.announceForAccessibility([next.message.title, next.message.message].filter(Boolean).join('. '));
       if (ok) timer.current = setTimeout(() => close(true), SUCCESS_MS);
     },
-    [progress, close],
+    [progress, height, close],
   );
 
   const tray = useMemo<Tray>(() => {
@@ -163,8 +172,10 @@ export function TrayProvider({ children }: { children: ReactNode }) {
 
   function onContentLayout(e: LayoutChangeEvent) {
     const next = e.nativeEvent.layout.height;
-    if (height.get() === 0) height.set(next);
-    else height.set(withSpring(next, SPRING_SHEET));
+    if (height.get() === 0) {
+      height.set(next);
+      progress.set(withTiming(1, DRAWER_OPEN));
+    } else height.set(withSpring(next, SPRING_SHEET));
   }
 
   return (
@@ -187,7 +198,7 @@ export function TrayProvider({ children }: { children: ReactNode }) {
               // Ao fechar, o painel inteiro já sai do ecrã: o conteúdo não precisa de animação de saída.
               <LayoutAnimationConfig skipExiting>
                 <Animated.View
-                  key={step.kind}
+                  key={`${opening}-${step.kind}`}
                   entering={FadeIn.duration(180).delay(40)}
                   exiting={FadeOut.duration(120)}
                   onLayout={onContentLayout}

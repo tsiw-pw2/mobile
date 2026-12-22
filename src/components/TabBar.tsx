@@ -1,8 +1,10 @@
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import type { Tabs } from 'expo-router/js-tabs';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
+import { DRAWER_CLOSE } from '@/lib/motion';
 import { palette, radius, shadows, spacing } from '@/lib/theme';
 
 const BAR_HEIGHT = 64;
@@ -33,7 +35,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarPro
   const strip = StyleSheet.flatten(descriptors[state.routes[state.index].key].options.tabBarStyle) as ViewStyle | undefined;
   if (strip?.display === 'none') return null;
   return (
-    <View style={[styles.anchor, { height: space + spacing.sm, backgroundColor: strip?.backgroundColor }]} pointerEvents={strip?.backgroundColor ? 'auto' : 'box-none'}>
+    // Quando volta depois de se esconder, espera que a folha acabe de descer.
+    <Animated.View entering={FadeIn.delay(DRAWER_CLOSE.duration).duration(140)} style={[styles.anchor, { height: space + spacing.sm, backgroundColor: strip?.backgroundColor }]} pointerEvents={strip?.backgroundColor ? 'auto' : 'box-none'}>
       <View style={styles.bar} accessibilityRole="tablist">
         {state.routes.map((route, i) => {
           const active = state.index === i;
@@ -57,7 +60,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarPro
           );
         })}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
