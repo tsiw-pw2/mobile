@@ -1,30 +1,35 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { parseISO } from 'date-fns';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useAllBeaches, useCreateCampaign } from '@/api/queries';
-import type { CampaignStatusKey } from '@/api/types';
-import { Button, Chip, Field } from '@/components/ui';
+import { FormDateField, FormError, FormField, FormScroll } from '@/components/form';
+import { Button, Chip } from '@/components/ui';
 import { CAMPAIGN_STATUSES, DISTRICTS, districtCodeFromLabel, errorMessage } from '@/lib/domain';
+import { campaignForm, showServerError } from '@/lib/forms';
 import { colors, spacing } from '@/lib/theme';
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME = /^\d{2}:\d{2}$/;
-
 export default function NewCampaignScreen() {
-  const [title, setTitle] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [meetingTime, setMeetingTime] = useState('09:00');
-  const [information, setInformation] = useState('');
-  const [status, setStatus] = useState<CampaignStatusKey>('aberta_inscricoes');
-  const [district, setDistrict] = useState<string | null>(null);
-  const [beachIds, setBeachIds] = useState<string[]>([]);
   const beachesQuery = useAllBeaches();
   const allBeaches = beachesQuery.data?.items;
   const create = useCreateCampaign();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const { control, handleSubmit, setError, setValue, formState } = useForm({
+    resolver: zodResolver(campaignForm),
+    defaultValues: {
+      title: '',
+      startDate: '',
+      endDate: '',
+      meetingTime: '09:00',
+      information: '',
+      status: 'aberta_inscricoes' as const,
+      district: '',
+      beachIds: [],
+    },
+  });
+  const [district, startDate] = useWatch({ control, name: ['district', 'startDate'] });
 
   // A API exige que todas as praias pertençam ao distrito da campanha.
   const districtsWithBeaches = useMemo(() => {
@@ -37,110 +42,118 @@ export default function NewCampaignScreen() {
     [allBeaches, district],
   );
 
-  function toggleBeach(id: string) {
-    setBeachIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
-  }
-
-  function validate() {
-    const next: Record<string, string> = {};
-    if (!title.trim()) next.title = 'Indica um título.';
-    if (!ISO_DATE.test(startDate)) next.startDate = 'Usa o formato AAAA-MM-DD.';
-    if (endDate && !ISO_DATE.test(endDate)) next.endDate = 'Usa o formato AAAA-MM-DD.';
-    if (endDate && ISO_DATE.test(startDate) && endDate < startDate) next.endDate = 'A data de fim deve ser posterior ao início.';
-    if (!TIME.test(meetingTime)) next.meetingTime = 'Usa o formato HH:MM.';
-    if (!district) next.district = 'Escolhe o distrito.';
-    if (beachIds.length === 0) next.beaches = 'Escolhe pelo menos uma praia.';
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  }
-
-  async function submit() {
-    if (!validate()) return;
-    setFormError(null);
+  const submit = handleSubmit(async (values) => {
     try {
-      const created = await create.mutateAsync({
-        title: title.trim(),
-        startDate,
-        endDate: endDate || startDate,
-        meetingTime,
-        status,
-        information: information.trim(),
-        district: district!,
-        beachIds,
-      });
+      const created = await create.mutateAsync({ ...values, endDate: values.endDate || values.startDate });
       router.replace(`/campaign/${created.id}`);
     } catch (e) {
-      setFormError(errorMessage(e));
+      showServerError(e, values, setError);
     }
-  }
+  });
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Field label="Título" value={title} onChangeText={setTitle} error={errors.title} placeholder="Limpeza de Verão — Matosinhos" />
-        <View style={styles.inline}>
-          <View style={{ flex: 1 }}>
-            <Field label="Início" value={startDate} onChangeText={setStartDate} error={errors.startDate} placeholder="2027-06-15" />
+    <FormScroll contentContainerStyle={styles.container}>
+      <FormField control={control} name="title" label="Título" placeholder="Limpeza de Verão — Matosinhos" />
+      <View style={styles.inline}>
+        <View style={{ flex: 1 }}>
+          <FormDateField control={control} name="startDate" label="Início" placeholder="Escolher data" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <FormDateField
+            control={control}
+            name="endDate"
+            label="Fim"
+            placeholder="Opcional"
+            clearable
+            minimumDate={startDate ? parseISO(startDate) : undefined}
+          />
+        </View>
+      </View>
+      <FormDateField control={control} name="meetingTime" mode="time" label="Hora de encontro" />
+      <FormField
+        control={control}
+        name="information"
+        label="Informação / local de encontro"
+        multiline
+        placeholder="Ponto de encontro junto ao nadador-salvador…"
+      />
+
+      <Text style={styles.label}>Estado inicial</Text>
+      <Controller
+        control={control}
+        name="status"
+        render={({ field }) => (
+          <View style={styles.chips}>
+            {CAMPAIGN_STATUSES.filter((s) => s.key !== 'concluida' && s.key !== 'cancelada').map((s) => (
+              <Chip key={s.key} label={s.label} selected={field.value === s.key} onPress={() => field.onChange(s.key)} />
+            ))}
           </View>
-          <View style={{ flex: 1 }}>
-            <Field label="Fim" value={endDate} onChangeText={setEndDate} error={errors.endDate} placeholder="Opcional" />
-          </View>
-        </View>
-        <Field label="Hora de encontro" value={meetingTime} onChangeText={setMeetingTime} error={errors.meetingTime} placeholder="09:00" />
-        <Field
-          label="Informação / local de encontro"
-          value={information}
-          onChangeText={setInformation}
-          multiline
-          placeholder="Ponto de encontro junto ao nadador-salvador…"
-        />
+        )}
+      />
 
-        <Text style={styles.label}>Estado inicial</Text>
-        <View style={styles.chips}>
-          {CAMPAIGN_STATUSES.filter((s) => s.key !== 'concluida' && s.key !== 'cancelada').map((s) => (
-            <Chip key={s.key} label={s.label} selected={status === s.key} onPress={() => setStatus(s.key)} />
-          ))}
-        </View>
-
-        <Text style={styles.label}>Distrito</Text>
-        {beachesQuery.isPending ? <ActivityIndicator style={{ marginBottom: spacing.lg }} /> : null}
-        {beachesQuery.isError && !allBeaches ? (
+      <Text style={styles.label}>Distrito</Text>
+      {beachesQuery.isPending ? <ActivityIndicator style={{ marginBottom: spacing.lg }} /> : null}
+      {beachesQuery.isError && !allBeaches ? (
+        <>
+          <Text style={styles.error}>{errorMessage(beachesQuery.error)}</Text>
+          <Button title="Tentar novamente" small variant="secondary" onPress={() => void beachesQuery.refetch()} style={{ marginBottom: spacing.lg }} />
+        </>
+      ) : null}
+      <Controller
+        control={control}
+        name="district"
+        render={({ field, fieldState }) => (
           <>
-            <Text style={styles.error}>{errorMessage(beachesQuery.error)}</Text>
-            <Button title="Tentar novamente" small variant="secondary" onPress={() => void beachesQuery.refetch()} style={{ marginBottom: spacing.lg }} />
-          </>
-        ) : null}
-        <View style={styles.chips}>
-          {districtsWithBeaches.map((d) => (
-            <Chip
-              key={d.code}
-              label={d.label}
-              selected={district === d.code}
-              onPress={() => {
-                setDistrict(d.code);
-                setBeachIds([]);
-              }}
-            />
-          ))}
-        </View>
-        {errors.district ? <Text style={styles.error}>{errors.district}</Text> : null}
-
-        {district ? (
-          <>
-            <Text style={styles.label}>Praias</Text>
             <View style={styles.chips}>
-              {beachesInDistrict.map((b) => (
-                <Chip key={b.id} label={`${b.name} (${b.municipality})`} selected={beachIds.includes(b.id)} onPress={() => toggleBeach(b.id)} />
+              {districtsWithBeaches.map((d) => (
+                <Chip
+                  key={d.code}
+                  label={d.label}
+                  selected={field.value === d.code}
+                  onPress={() => {
+                    field.onChange(d.code);
+                    setValue('beachIds', []);
+                  }}
+                />
               ))}
             </View>
+            <FormError style={styles.error}>{fieldState.error?.message}</FormError>
           </>
-        ) : null}
-        {errors.beaches ? <Text style={styles.error}>{errors.beaches}</Text> : null}
+        )}
+      />
 
-        {formError ? <Text style={[styles.error, { textAlign: 'center' }]}>{formError}</Text> : null}
-        <Button title="Criar campanha" icon="add" onPress={submit} loading={create.isPending} style={{ marginTop: spacing.lg }} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <Controller
+        control={control}
+        name="beachIds"
+        render={({ field, fieldState }) => (
+          <>
+            {district ? (
+              <>
+                <Text style={styles.label}>Praias</Text>
+                <View style={styles.chips}>
+                  {beachesInDistrict.map((b) => (
+                    <Chip
+                      key={b.id}
+                      label={`${b.name} (${b.municipality})`}
+                      selected={field.value.includes(b.id)}
+                      onPress={() =>
+                        field.onChange(
+                          field.value.includes(b.id) ? field.value.filter((id) => id !== b.id) : [...field.value, b.id],
+                        )
+                      }
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+            <FormError style={styles.error}>{fieldState.error?.message}</FormError>
+          </>
+        )}
+      />
+
+      <FormError style={[styles.error, { textAlign: 'center' }]}>{formState.errors.root?.message}</FormError>
+      <Button title="Criar campanha" icon="add" onPress={submit} loading={formState.isSubmitting} style={{ marginTop: spacing.lg }} />
+    </FormScroll>
   );
 }
 

@@ -11,6 +11,7 @@ import { router, Stack, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
 import { View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
 import { queryClient } from '@/api/queryClient';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -100,10 +101,14 @@ function SessionExpiredNotice() {
   const tray = useTray();
   useEffect(() => {
     if (!sessionExpired) return;
-    clearSessionExpired();
-    void tray
-      .warn({ title: 'A tua sessão terminou', message: 'Inicia sessão novamente para continuares.' })
-      .then(() => router.push('/login'));
+    // Esperar que os ecrãs da conta fechem: o iPhone não abre o painel enquanto outro modal está a sair.
+    const timer = setTimeout(() => {
+      clearSessionExpired();
+      void tray
+        .warn({ title: 'A tua sessão terminou', message: 'Inicia sessão novamente para continuares.' })
+        .then(() => router.push('/login'));
+    }, 600);
+    return () => clearTimeout(timer);
   }, [sessionExpired, clearSessionExpired, tray]);
   return null;
 }
@@ -157,9 +162,11 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <View style={{ flex: 1, backgroundColor: colors.background }}>
-          <TrayProvider>
-            <RootNavigator fontsReady={fontsReady} />
-          </TrayProvider>
+          <KeyboardProvider>
+            <TrayProvider>
+              <RootNavigator fontsReady={fontsReady} />
+            </TrayProvider>
+          </KeyboardProvider>
           <SplashGate fontsReady={fontsReady} />
         </View>
       </AuthProvider>

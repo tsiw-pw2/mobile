@@ -1,3 +1,4 @@
+import { differenceInYears, format, isValid, parseISO, subYears } from 'date-fns';
 import { ApiError } from '@/api/client';
 import type { CampaignStatusKey, Profile, Role } from '@/api/types';
 import type { Tone } from './theme';
@@ -66,13 +67,12 @@ export function canManage(profile: Profile | null | undefined): boolean {
 
 export const MIN_AGE = 16;
 
+// Onde o seletor abre quando ainda não há data de nascimento.
+export const DEFAULT_BIRTH_DATE = subYears(new Date(), 20);
+
 export function ageFromBirthDate(iso: string | null | undefined): number | null {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
-  const [y, m, d] = iso.split('-').map(Number);
-  const now = new Date();
-  let age = now.getFullYear() - y;
-  if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) age -= 1;
-  return age;
+  const birth = iso ? parseISO(iso) : null;
+  return birth && isValid(birth) ? differenceInYears(new Date(), birth) : null;
 }
 
 export function enrollmentBlockMessage(profile: Profile | null): string | null {
@@ -120,17 +120,15 @@ export function districtLabel(value: string | null | undefined): string {
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!m) return iso;
-  return `${m[3]}/${m[2]}/${m[1]}`;
+  // Só a parte da data: com a hora, o fuso podia mudar o dia.
+  const date = parseISO(iso.slice(0, 10));
+  return isValid(date) ? format(date, 'dd/MM/yyyy') : iso;
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const date = parseISO(iso);
+  return isValid(date) ? format(date, 'dd/MM/yyyy HH:mm') : iso;
 }
 
 export function formatKg(value: number | string | null | undefined): string {

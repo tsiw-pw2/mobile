@@ -30,6 +30,8 @@ Projeto de Computação Móvel e Ubíqua — TSIW / ESMAD 2026/27.
 - `expo-secure-store` para guardar o JWT
 - TanStack Query para pedidos e cache (`src/api/queries.ts`), zod para validar as respostas (`src/api/schemas.ts`)
 - `@react-native-community/netinfo` para detetar a falta de rede
+- react-hook-form com zod nos formulários (`src/lib/forms.ts`, `src/components/form.tsx`), seletores de data e hora do sistema e `react-native-keyboard-controller`
+- date-fns para datas
 - `react-native-maps` para o mapa
 
 ## Estrutura

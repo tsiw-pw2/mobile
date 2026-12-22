@@ -139,6 +139,14 @@ function useCampaignMutation<TVars, TData>(mutationFn: (vars: TVars) => Promise<
   return useMutation({ mutationFn, onSuccess: () => refreshCampaigns(client) });
 }
 
+export const useUpdateProfile = () => useMutation({ mutationFn: services.updateProfile });
+
+export const useChangePassword = () =>
+  useMutation({
+    mutationFn: (v: { currentPassword: string; newPassword: string }) =>
+      services.changePassword(v.currentPassword, v.newPassword),
+  });
+
 export const useCreateCampaign = () => useCampaignMutation(services.createCampaign);
 
 export const useUpdateCampaignStatus = () =>

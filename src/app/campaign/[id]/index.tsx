@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Text } from '@/components/Text';
 import {
   keys,
@@ -119,7 +120,8 @@ export default function CampaignScreen() {
       : `${formatDate(campaign.startDate)} – ${formatDate(campaign.endDate)}`;
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={spacing.xl}
       contentContainerStyle={styles.container}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
@@ -247,7 +249,7 @@ export default function CampaignScreen() {
       ) : null}
 
       <CampaignTabs campaign={campaign} />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

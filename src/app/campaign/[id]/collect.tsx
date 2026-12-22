@@ -1,54 +1,22 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useCampaign, useCreateWasteCollection, useWasteItems } from '@/api/queries';
-import type { WasteItem } from '@/api/types';
-import { Button, Chip, EmptyState, ErrorState, Field, Loading } from '@/components/ui';
-import { errorMessage } from '@/lib/domain';
+import type { CampaignDetails, WasteItem } from '@/api/types';
+import { FormError, FormField, FormScroll } from '@/components/form';
+import { Button, Chip, EmptyState, ErrorState, Loading } from '@/components/ui';
+import { collectionForm, showServerError } from '@/lib/forms';
 import { colors, spacing } from '@/lib/theme';
 
 export default function CollectScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const campaignQuery = useCampaign(id);
   const wasteQuery = useWasteItems();
-  const create = useCreateWasteCollection();
   const campaign = campaignQuery.data;
   const waste = wasteQuery.data;
-
-  const [chosenBeachId, setBeachId] = useState<string | null>(null);
-  // Com uma só praia não há nada para escolher.
-  const beachId = chosenBeachId ?? (campaign?.beaches.length === 1 ? campaign.beaches[0].id : null);
-  const [wasteId, setWasteId] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState('1');
-  const [weight, setWeight] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  // Agrupar o catálogo de resíduos por categoria.
-  const groups = useMemo(() => {
-    const map = new Map<string, WasteItem[]>();
-    for (const w of waste?.items ?? []) {
-      const key = w.categoryName || 'Outros';
-      map.set(key, [...(map.get(key) ?? []), w]);
-    }
-    return [...map.entries()];
-  }, [waste]);
-
-  async function submit() {
-    const qty = Number(quantity);
-    const kg = weight.trim() ? Number(weight.replace(',', '.')) : null;
-    if (!beachId) return setError('Escolhe a praia.');
-    if (!wasteId) return setError('Escolhe o tipo de resíduo.');
-    if (!Number.isInteger(qty) || qty < 1) return setError('A quantidade deve ser um número inteiro positivo.');
-    if (kg != null && (!Number.isFinite(kg) || kg < 0)) return setError('Peso inválido.');
-    setError(null);
-    try {
-      await create.mutateAsync({ campaignId: id, body: { beachId, wasteId, unitQuantity: qty, actualWeightKg: kg } });
-      router.back();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
 
   if (campaignQuery.isPending || wasteQuery.isPending) return <Loading />;
   if (!campaign || !waste) {
@@ -72,48 +40,107 @@ export default function CollectScreen() {
     );
   }
 
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label}>Praia</Text>
-        <View style={styles.chips}>
-          {campaign.beaches.map((b) => (
-            <Chip key={b.id} label={b.name} selected={beachId === b.id} onPress={() => setBeachId(b.id)} />
-          ))}
-        </View>
+  return <CollectForm campaign={campaign} wasteItems={waste.items} />;
+}
 
-        <Text style={styles.label}>Resíduo</Text>
-        {groups.map(([category, items]) => (
-          <View key={category} style={{ marginBottom: spacing.md }}>
-            <Text style={styles.category}>{category}</Text>
+function CollectForm({ campaign, wasteItems }: { campaign: CampaignDetails; wasteItems: WasteItem[] }) {
+  const create = useCreateWasteCollection();
+  const { control, handleSubmit, setError, formState } = useForm({
+    resolver: zodResolver(collectionForm),
+    defaultValues: {
+      // Com uma só praia não há nada para escolher.
+      beachId: campaign.beaches.length === 1 ? campaign.beaches[0].id : '',
+      wasteId: '',
+      quantity: '1',
+      weight: '',
+    },
+  });
+
+  // Agrupar o catálogo de resíduos por categoria.
+  const groups = useMemo(() => {
+    const map = new Map<string, WasteItem[]>();
+    for (const w of wasteItems) {
+      const key = w.categoryName || 'Outros';
+      map.set(key, [...(map.get(key) ?? []), w]);
+    }
+    return [...map.entries()];
+  }, [wasteItems]);
+
+  const submit = handleSubmit(async (values) => {
+    try {
+      await create.mutateAsync({
+        campaignId: campaign.id,
+        body: {
+          beachId: values.beachId,
+          wasteId: values.wasteId,
+          unitQuantity: Number(values.quantity),
+          actualWeightKg: values.weight ? Number(values.weight.replace(',', '.')) : null,
+        },
+      });
+      router.back();
+    } catch (e) {
+      showServerError(e, values, setError);
+    }
+  });
+
+  return (
+    <FormScroll contentContainerStyle={styles.container}>
+      <Text style={styles.label}>Praia</Text>
+      <Controller
+        control={control}
+        name="beachId"
+        render={({ field, fieldState }) => (
+          <>
             <View style={styles.chips}>
-              {items.map((w) => (
-                <Chip key={w.id} label={w.name} selected={wasteId === w.id} onPress={() => setWasteId(w.id)} />
+              {campaign.beaches.map((b) => (
+                <Chip key={b.id} label={b.name} selected={field.value === b.id} onPress={() => field.onChange(b.id)} />
               ))}
             </View>
-          </View>
-        ))}
+            <FormError style={styles.error}>{fieldState.error?.message}</FormError>
+          </>
+        )}
+      />
 
-        <View style={styles.inline}>
-          <View style={{ flex: 1 }}>
-            <Field label="Quantidade (un.)" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Peso real (kg)"
-              value={weight}
-              onChangeText={setWeight}
-              keyboardType="decimal-pad"
-              placeholder="Opcional"
-              hint="Sem peso, é calculada uma estimativa."
-            />
-          </View>
+      <Text style={styles.label}>Resíduo</Text>
+      <Controller
+        control={control}
+        name="wasteId"
+        render={({ field, fieldState }) => (
+          <>
+            {groups.map(([category, items]) => (
+              <View key={category} style={{ marginBottom: spacing.md }}>
+                <Text style={styles.category}>{category}</Text>
+                <View style={styles.chips}>
+                  {items.map((w) => (
+                    <Chip key={w.id} label={w.name} selected={field.value === w.id} onPress={() => field.onChange(w.id)} />
+                  ))}
+                </View>
+              </View>
+            ))}
+            <FormError style={styles.error}>{fieldState.error?.message}</FormError>
+          </>
+        )}
+      />
+
+      <View style={styles.inline}>
+        <View style={{ flex: 1 }}>
+          <FormField control={control} name="quantity" label="Quantidade (un.)" keyboardType="number-pad" />
         </View>
+        <View style={{ flex: 1 }}>
+          <FormField
+            control={control}
+            name="weight"
+            label="Peso real (kg)"
+            keyboardType="decimal-pad"
+            placeholder="Opcional"
+            hint="Sem peso, é calculada uma estimativa."
+          />
+        </View>
+      </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button title="Guardar recolha" icon="checkmark" onPress={submit} loading={create.isPending} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <FormError style={[styles.error, { textAlign: 'center' }]}>{formState.errors.root?.message}</FormError>
+      <Button title="Guardar recolha" icon="checkmark" onPress={submit} loading={formState.isSubmitting} />
+    </FormScroll>
   );
 }
 
@@ -123,5 +150,5 @@ const styles = StyleSheet.create({
   category: { fontSize: 13, color: colors.muted, marginBottom: 6, textTransform: 'uppercase' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   inline: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
-  error: { color: colors.danger, marginBottom: spacing.md, textAlign: 'center' },
+  error: { color: colors.danger, marginBottom: spacing.md },
 });

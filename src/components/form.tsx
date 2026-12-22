@@ -1,0 +1,186 @@
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { format, isValid, parse } from 'date-fns';
+import { useState, type ReactNode } from 'react';
+import { useController, type Control, type FieldPathByValue, type FieldValues } from 'react-hook-form';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView, KeyboardController } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text } from '@/components/Text';
+import { Button, Field, FieldLabel, fieldStyles, type FieldProps } from '@/components/ui';
+import { palette, radius, shadows, spacing } from '@/lib/theme';
+
+// --- Página de formulário: mantém o campo ativo acima do teclado ---
+
+export function FormScroll({ children, contentContainerStyle }: Pick<React.ComponentProps<typeof KeyboardAwareScrollView>, 'children' | 'contentContainerStyle'>) {
+  return (
+    <KeyboardAwareScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={contentContainerStyle}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={spacing.xl}
+    >
+      {children}
+    </KeyboardAwareScrollView>
+  );
+}
+
+// --- Campo de texto ligado ao formulário ---
+
+type Bound<T extends FieldValues> = { control: Control<T>; name: FieldPathByValue<T, string> };
+
+export function FormField<T extends FieldValues>({ control, name, ...props }: Bound<T> & Omit<FieldProps, 'value' | 'error' | 'ref'>) {
+  const {
+    field: { ref, value, onChange, onBlur },
+    fieldState,
+  } = useController({ control, name });
+  return (
+    <Field
+      {...props}
+      ref={ref}
+      value={value}
+      onChangeText={onChange}
+      onBlur={onBlur}
+      error={fieldState.error?.message}
+    />
+  );
+}
+
+// --- Data e hora com o seletor do sistema ---
+
+// No formulário (e na API) as datas são AAAA-MM-DD e as horas HH:MM.
+const VALUE_FORMAT = { date: 'yyyy-MM-dd', time: 'HH:mm' };
+const DISPLAY_FORMAT = { date: 'dd/MM/yyyy', time: 'HH:mm' };
+
+type DateFieldProps<T extends FieldValues> = Bound<T> & {
+  label: string;
+  mode?: 'date' | 'time';
+  placeholder?: string;
+  hint?: string;
+  // Mostrar "Limpar" quando o campo pode ficar vazio.
+  clearable?: boolean;
+  minimumDate?: Date;
+  maximumDate?: Date;
+  // Onde o seletor abre enquanto não há valor.
+  initialDate?: Date;
+};
+
+export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
+  const { control, name, label, mode = 'date', placeholder, hint, clearable, minimumDate, maximumDate, initialDate } = props;
+  const { field, fieldState } = useController({ control, name });
+  // Data escolhida no painel do iPhone, ainda por confirmar; null = painel fechado.
+  const [draft, setDraft] = useState<Date | null>(null);
+  const insets = useSafeAreaInsets();
+  const error = fieldState.error?.message;
+
+  const parsed = field.value ? parse(field.value, VALUE_FORMAT[mode], new Date()) : null;
+  const current = parsed && isValid(parsed) ? parsed : null;
+
+  function commit(date: Date | null) {
+    field.onChange(date ? format(date, VALUE_FORMAT[mode]) : '');
+    setDraft(null);
+  }
+
+  function open() {
+    void KeyboardController.dismiss();
+    let value = current ?? initialDate ?? new Date();
+    if (minimumDate && value < minimumDate) value = minimumDate;
+    if (maximumDate && value > maximumDate) value = maximumDate;
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value,
+        mode,
+        is24Hour: true,
+        minimumDate,
+        maximumDate,
+        onValueChange: (_event, date) => commit(date),
+        ...(clearable ? { neutralButton: { label: 'Limpar' }, onNeutralButtonPress: () => commit(null) } : {}),
+      });
+    } else {
+      setDraft(value);
+    }
+  }
+
+  // O seletor do sistema não existe no browser: aí escreve-se a data.
+  if (Platform.OS === 'web') {
+    return <FormField control={control} name={name} label={label} hint={hint} placeholder={mode === 'date' ? 'AAAA-MM-DD' : 'HH:MM'} />;
+  }
+
+  const shown = current ? format(current, DISPLAY_FORMAT[mode]) : null;
+  return (
+    <View style={fieldStyles.field}>
+      <FieldLabel>{label}</FieldLabel>
+      <Pressable
+        ref={(node) => field.ref(node ? { focus: () => node.focus() } : null)}
+        onPress={open}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${shown ?? 'por escolher'}`}
+        accessibilityHint={error ?? hint}
+        style={[fieldStyles.input, styles.trigger, { boxShadow: error ? shadows.inputError : draft ? shadows.inputFocus : shadows.input }]}
+      >
+        <Text style={[styles.value, !shown && { color: palette.neutral500 }]}>{shown ?? placeholder ?? 'Escolher'}</Text>
+      </Pressable>
+      {error ? <Text style={fieldStyles.errorText}>{error}</Text> : hint ? <Text style={fieldStyles.hint}>{hint}</Text> : null}
+
+      {/* Modal próprio: um painel na raiz da app não abre por cima dos ecrãs que já são modais no iPhone. */}
+      <Modal visible={draft != null} transparent animationType="fade" onRequestClose={() => setDraft(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setDraft(null)} accessibilityLabel="Fechar" />
+        <View style={[styles.panel, { bottom: Math.max(insets.bottom, spacing.md) }]} accessibilityViewIsModal>
+          <Text style={styles.title}>{label}</Text>
+          {draft ? (
+            <DateTimePicker
+              value={draft}
+              mode={mode}
+              display="spinner"
+              locale="pt-PT"
+              themeVariant="light"
+              minimumDate={minimumDate}
+              maximumDate={maximumDate}
+              onValueChange={(_event, date) => setDraft(date)}
+              style={styles.picker}
+            />
+          ) : null}
+          <View style={styles.actions}>
+            <View style={{ flex: 1 }}>
+              {clearable && current ? (
+                <Button title="Limpar" variant="secondary" onPress={() => commit(null)} />
+              ) : (
+                <Button title="Cancelar" variant="secondary" onPress={() => setDraft(null)} />
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button title="Confirmar" onPress={() => commit(draft)} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+// --- Mensagem de erro geral ou de um grupo de opções ---
+
+export function FormError({ children, style }: { children?: ReactNode; style?: React.ComponentProps<typeof Text>['style'] }) {
+  if (!children) return null;
+  return (
+    <Text style={style} accessibilityRole="alert" accessibilityLiveRegion="polite">
+      {children}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  trigger: { justifyContent: 'center' },
+  value: { fontSize: 15, fontWeight: '500', color: palette.neutral900 },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 0, 0, 0.4)' },
+  panel: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
+    padding: spacing.xl,
+    borderRadius: radius.lg,
+    backgroundColor: palette.white,
+  },
+  title: { fontSize: 18, fontWeight: '700', color: palette.neutral950, textAlign: 'center' },
+  picker: { alignSelf: 'center', height: 216, width: '100%' },
+  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
+});

@@ -97,7 +97,8 @@ export function FieldLabel({ children, required, optional }: { children: string;
 
 // --- Campo de texto (Input.vue / Textarea.vue: input-shadow + foco azul) ---
 
-type FieldProps = TextInputProps & {
+export type FieldProps = TextInputProps & {
+  ref?: ComponentProps<typeof TextInput>['ref'];
   label: string;
   error?: string | null;
   hint?: string;
@@ -347,3 +348,11 @@ const styles = StyleSheet.create({
   avatarText: { color: palette.neutral700, fontWeight: '600' },
   logoCircle: { position: 'absolute', borderRadius: 999 },
 });
+
+// Partilhados com os campos de data (form.tsx), para terem o mesmo aspeto.
+export const fieldStyles = {
+  field: styles.field,
+  input: styles.input,
+  errorText: styles.errorText,
+  hint: styles.hint,
+};

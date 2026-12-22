@@ -1,78 +1,72 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation } from '@tanstack/react-query';
 import { Link } from 'expo-router';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useForm } from 'react-hook-form';
+import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Field, LogoMark } from '@/components/ui';
+import { FormError, FormField, FormScroll } from '@/components/form';
+import { Button, LogoMark } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { errorMessage } from '@/lib/domain';
+import { loginForm, showServerError } from '@/lib/forms';
 import { colors, palette, spacing } from '@/lib/theme';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const login = useMutation({ mutationFn: (v: { email: string; password: string }) => signIn(v.email, v.password) });
+  const { control, handleSubmit, setError, formState } = useForm({
+    resolver: zodResolver(loginForm),
+    defaultValues: { email: '', password: '' },
+  });
 
-  async function submit() {
-    if (!email.trim() || !password) {
-      setError('Indica o email e a palavra-passe.');
-      return;
-    }
-    setError(null);
-    setLoading(true);
+  const submit = handleSubmit(async (values) => {
     try {
-      await signIn(email, password);
+      await login.mutateAsync(values);
     } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
+      showServerError(e, values, setError);
     }
-  }
+  });
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-          <View style={styles.hero}>
-            <LogoMark size={44} />
-            <Text style={styles.brand}>Mariva</Text>
-            <Text style={styles.tagline}>Junta-te às campanhas de limpeza de praias perto de ti.</Text>
-          </View>
+      <FormScroll contentContainerStyle={styles.container}>
+        <View style={styles.hero}>
+          <LogoMark size={44} />
+          <Text style={styles.brand}>Mariva</Text>
+          <Text style={styles.tagline}>Junta-te às campanhas de limpeza de praias perto de ti.</Text>
+        </View>
 
-          <Field
-            label="Email"
-            required
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            placeholder="support@mariva.com"
-          />
-          <Field
-            label="Palavra-passe"
-            required
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="password"
-            placeholder="A sua palavra-passe"
-            onSubmitEditing={submit}
-          />
+        <FormField
+          control={control}
+          name="email"
+          label="Email"
+          required
+          autoCapitalize="none"
+          autoComplete="email"
+          keyboardType="email-address"
+          placeholder="support@mariva.com"
+        />
+        <FormField
+          control={control}
+          name="password"
+          label="Palavra-passe"
+          required
+          secureTextEntry
+          autoComplete="password"
+          placeholder="A sua palavra-passe"
+          onSubmitEditing={() => void submit()}
+        />
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+        <FormError style={styles.error}>{formState.errors.root?.message}</FormError>
 
-          <Button title="Entrar" onPress={submit} loading={loading} />
+        <Button title="Entrar" onPress={submit} loading={formState.isSubmitting} />
 
-          <View style={styles.footer}>
-            <Link href="/register" style={styles.link}>
-              Criar conta?
-            </Link>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <View style={styles.footer}>
+          <Link href="/register" style={styles.link}>
+            Criar conta?
+          </Link>
+        </View>
+      </FormScroll>
     </SafeAreaView>
   );
 }
