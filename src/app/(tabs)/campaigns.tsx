@@ -1,21 +1,21 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { keys, useAllBeaches, useCampaigns } from '@/api/queries';
+import { keys, useAllBeaches, useCampaigns, usePublicMap } from '@/api/queries';
 import type { CampaignScope } from '@/api/services';
-import type { CampaignListItem, CampaignStatusKey } from '@/api/types';
-import { MiniAwning } from '@/components/Awning';
+import type { CampaignStatusKey } from '@/api/types';
+import { CampaignListCard, CampaignOverview } from '@/components/CampaignCards';
 import { Screen } from '@/components/Screen';
 import { useTabBarSpace } from '@/components/TabBar';
 import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
-import { Badge, Card, Chip, EmptyState, ErrorState, IconButton, Loading, OfflineNotice, SearchBar } from '@/components/ui';
+import { Chip, EmptyState, ErrorState, IconButton, Loading, OfflineNotice, SearchBar } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useDebounced } from '@/hooks/useDebounced';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import { DATE_FILTERS, dateFilterRange, type DateFilterKey } from '@/lib/dateFilters';
-import { CAMPAIGN_STATUSES, canManage, compactDate, districtCodeFromLabel, districtLabel, DISTRICTS, plural, statusInfo } from '@/lib/domain';
-import { toIsoDay } from '@/lib/presence';
+import { CAMPAIGN_STATUSES, canManage, districtCodeFromLabel, districtLabel, DISTRICTS, plural, statusInfo } from '@/lib/domain';
 import { colors, spacing, type } from '@/lib/theme';
 
 const ALL = 'all';
@@ -32,6 +32,7 @@ const SCOPES: { key: CampaignScope; label: string }[] = [
 
 export default function CampaignsScreen() {
   const tray = useTray();
+  const client = useQueryClient();
   const { profile } = useAuth();
   const tabBar = useTabBarSpace();
   const [search, setSearch] = useState('');
@@ -43,18 +44,21 @@ export default function CampaignsScreen() {
   const beaches = useAllBeaches().data;
   const beach = beaches?.find((b) => b.id === beachId);
   const q = useDebounced(search.trim());
+  const filtered = q !== '' || status != null || scope !== 'all' || district != null || beachId != null || dates != null;
+  // Sem filtros, a lista são as que já aconteceram; as marcadas aparecem por cima, em secções.
   const { data, error, isPending, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useCampaigns({
     q: q || undefined,
-    status: status ?? undefined,
+    status: status ?? (filtered ? undefined : 'concluida'),
     scope,
     district: district ?? undefined,
     beach: beachId ?? undefined,
     ...(dates ? dateFilterRange(dates) : {}),
   });
-  const { refreshing, onRefresh } = usePullToRefresh(refetch);
+  const anyScheduled = (usePublicMap().data?.pins.length ?? 0) > 0;
+  const { refreshing, onRefresh } = usePullToRefresh(() => Promise.all([refetch(), client.invalidateQueries({ queryKey: keys.publicMap })]));
   // Atualizar ao voltar ao separador (ex.: inscrições feitas noutro telemóvel).
   useRefreshOnFocus([...keys.campaigns, 'list']);
-  const filtered = q !== '' || status != null || scope !== 'all' || district != null || beachId != null || dates != null;
+  useRefreshOnFocus(keys.publicMap);
 
   function chooseStatus() {
     tray.choose({
@@ -106,13 +110,13 @@ export default function CampaignsScreen() {
 
   return (
     <Screen
-      title="Campanhas"
+      title="Limpezas"
       leading="none"
       fixed
-      right={canManage(profile) ? <IconButton icon="plus" label="Nova campanha" onPress={() => router.push('/campaign/new')} /> : undefined}
+      right={canManage(profile) ? <IconButton icon="plus" label="Nova limpeza" onPress={() => router.push('/campaign/new')} /> : undefined}
     >
       <View style={styles.search}>
-        <SearchBar value={search} onChangeText={setSearch} placeholder="Nome da campanha" />
+        <SearchBar value={search} onChangeText={setSearch} placeholder="Nome da limpeza" />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={styles.filters}>
         {SCOPES.map((s) => (
@@ -139,45 +143,27 @@ export default function CampaignsScreen() {
             if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
           }}
           ListHeaderComponent={
-            data.items.length > 0 ? (
-              <View style={{ gap: spacing.md }}>
-                <OfflineNotice />
-                <Text style={styles.soft}>{plural(data.total, 'campanha', 'campanhas')}</Text>
-              </View>
-            ) : undefined
+            <View style={{ gap: spacing.md }}>
+              <OfflineNotice />
+              {!filtered ? (
+                <CampaignOverview userId={profile?.id} manages={canManage(profile)} hasPast={data.items.length > 0} />
+              ) : data.items.length > 0 ? (
+                <Text style={styles.soft}>{plural(data.total, 'limpeza', 'limpezas')}</Text>
+              ) : null}
+            </View>
           }
           ListEmptyComponent={
             filtered ? (
               <EmptyState title="Nada com esses filtros" message="Experimenta mudar os filtros ou o nome." />
-            ) : (
-              <EmptyState title="Ainda não há campanhas" message="Quando houver limpezas marcadas, aparecem aqui." />
+            ) : anyScheduled ? undefined : (
+              <EmptyState title="Ainda não há limpezas" message="Quando houver limpezas marcadas, aparecem aqui." />
             )
           }
           ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
-          renderItem={({ item }) => <CampaignCard item={item} />}
+          renderItem={({ item }) => <CampaignListCard item={item} />}
         />
       )}
     </Screen>
-  );
-}
-
-function CampaignCard({ item }: { item: CampaignListItem }) {
-  const status = statusInfo(item.statusKey);
-  const [start, end] = [toIsoDay(item.startDate), toIsoDay(item.endDate)];
-  return (
-    <Card onPress={() => router.push(`/campaign/${item.id}`)} label={`${item.title}, ${compactDate(start)}, ${status.label}`} style={styles.card}>
-      <MiniAwning name={item.beach.split(', ')[0]} size={48} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={type.bodyMedium} numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text style={styles.soft}>{start === end ? compactDate(start) : `${compactDate(start)} a ${compactDate(end)}`}</Text>
-        <Text style={styles.soft} numberOfLines={1}>
-          {item.beach}
-        </Text>
-        <Badge label={status.label} tone={status.tone} style={{ alignSelf: 'flex-start', marginTop: spacing.xs }} />
-      </View>
-    </Card>
   );
 }
 
@@ -185,6 +171,5 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', paddingHorizontal: spacing.lg },
   filters: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   list: { flexGrow: 1, gap: spacing.sm, paddingHorizontal: spacing.lg },
-  card: { flexDirection: 'row', gap: spacing.lg },
   soft: { ...type.small, color: colors.textSoft },
 });

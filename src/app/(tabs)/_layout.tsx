@@ -19,7 +19,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="dashboard" options={{ title: 'Resumo' }} />
       </Tabs.Protected>
       <Tabs.Protected guard={signedIn}>
-        <Tabs.Screen name="campaigns" options={{ title: 'Campanhas' }} />
+        <Tabs.Screen name="campaigns" options={{ title: 'Limpezas' }} />
       </Tabs.Protected>
       <Tabs.Screen name="index" options={{ title: 'Praias' }} />
       <Tabs.Protected guard={signedIn && !canManage(profile)}>

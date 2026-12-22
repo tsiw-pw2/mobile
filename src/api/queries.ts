@@ -1,3 +1,4 @@
+import { format, subDays } from 'date-fns';
 import {
   infiniteQueryOptions,
   queryOptions,
@@ -126,6 +127,17 @@ const participatingOptions = queryOptions({
 
 export function useParticipatingCampaigns({ enabled = true } = {}) {
   return useQuery({ ...participatingOptions, enabled });
+}
+
+// O que organizo e aquilo em que estou inscrito. A API filtra pelo dia de início: recua o suficiente para
+// apanhar as limpezas de vários dias que ainda decorrem.
+const ONGOING_DAYS = 60;
+export function useMyUpcomingCampaigns() {
+  const from = format(subDays(new Date(), ONGOING_DAYS), 'yyyy-MM-dd');
+  return useQuery({
+    queryKey: [...keys.campaigns, 'list', 'upcoming', from],
+    queryFn: () => services.listCampaigns({ page: 1, pageSize: 50, scope: 'mine', from }),
+  });
 }
 
 const PRESENCE_READY_COUNT = 5;
