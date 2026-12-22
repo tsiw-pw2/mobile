@@ -12,7 +12,7 @@ import { spacing, type } from '@/lib/theme';
 const PREVIEW = 4;
 
 export default function CheckinScreen() {
-  return <ManagedCampaign live>{(campaign) => <Checkin campaign={campaign} />}</ManagedCampaign>;
+  return <ManagedCampaign title="Ler QR" live>{(campaign) => <Checkin campaign={campaign} />}</ManagedCampaign>;
 }
 
 function Checkin({ campaign }: { campaign: CampaignDetails }) {

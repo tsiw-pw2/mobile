@@ -18,7 +18,7 @@ export default function ResultScreen() {
   const { profile } = useAuth();
   const { data: campaign, error, isPending, refetch } = useCampaign(id);
 
-  if (!campaign) return <Screen leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!campaign) return <Screen title="Resultado" leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   const { metrics } = campaign;
   const kg = Number(metrics.totalImpactWeightKg);
@@ -28,7 +28,7 @@ export default function ResultScreen() {
 
   if (campaign.viewerRegistration && !attended) {
     return (
-      <HeroScreen color={palette.sun} mood="neutral" title="Estiveste lá?" subtitle="A tua presença não foi confirmada" detail={campaign.title} footer={<Button title="Voltar ao mapa" onPress={toMap} />}>
+      <HeroScreen heading="Resultado" color={palette.sun} mood="neutral" title="Estiveste lá?" subtitle="A tua presença não foi confirmada" detail={campaign.title} footer={<Button title="Voltar ao mapa" onPress={toMap} />}>
         <Explain title="Fala com quem organizou" text="O organizador ainda pode marcar a tua presença. Só depois conta para o teu Impacto." />
       </HeroScreen>
     );
@@ -37,6 +37,7 @@ export default function ResultScreen() {
   if (kg <= 0) {
     return (
       <HeroScreen
+        heading="Resultado"
         title={`Obrigado, ${firstName(profile?.name)}`}
         subtitle={`A limpeza de ${shortBeach(beach)} acabou`}
         detail={metrics.attendedCount > 0 ? `${plural(metrics.attendedCount, 'pessoa participou', 'pessoas participaram')}` : undefined}
@@ -55,6 +56,7 @@ export default function ResultScreen() {
   const others = metrics.attendedCount - 1;
   return (
     <HeroScreen
+        heading="Resultado"
       title={formatKg(kg)}
       subtitle={`a menos na ${beach}`}
       detail={attended ? (others > 0 ? `Tu e mais ${plural(others, 'pessoa', 'pessoas')}` : 'Só com a tua ajuda') : plural(metrics.attendedCount, 'pessoa', 'pessoas')}

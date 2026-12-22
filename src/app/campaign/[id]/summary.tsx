@@ -15,7 +15,7 @@ import { palette, radius, spacing, type } from '@/lib/theme';
 import { formatNumber, wasteStripes } from '@/lib/waste';
 
 export default function SummaryScreen() {
-  return <ManagedCampaign>{(campaign) => <Summary campaign={campaign} />}</ManagedCampaign>;
+  return <ManagedCampaign title="Resumo">{(campaign) => <Summary campaign={campaign} />}</ManagedCampaign>;
 }
 
 function Summary({ campaign }: { campaign: CampaignDetails }) {

@@ -16,7 +16,7 @@ export default function PostcardScreen() {
   const tray = useTray();
   const [busy, setBusy] = useState(false);
 
-  if (!campaign) return <Screen leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!campaign) return <Screen title="O teu postal" leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   async function share() {
     setBusy(true);
@@ -31,7 +31,7 @@ export default function PostcardScreen() {
 
   const day = campaign.endDate;
   return (
-    <Screen leading="close" contentStyle={{ justifyContent: 'center' }} footer={<Button title="Partilhar ou guardar imagem" icon="share-2" onPress={() => void share()} loading={busy} />}>
+    <Screen title="O teu postal" leading="close" contentStyle={{ justifyContent: 'center' }} footer={<Button title="Partilhar ou guardar imagem" icon="share-2" onPress={() => void share()} loading={busy} />}>
       <ShareCard
         ref={card}
         intro={day === todayIso() ? 'Hoje tirámos' : `A ${dayMonth(day)}, tirámos`}

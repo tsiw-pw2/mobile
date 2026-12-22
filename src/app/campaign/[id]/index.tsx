@@ -29,7 +29,7 @@ export default function CampaignScreen() {
   const { refreshing, onRefresh } = usePullToRefresh(() => client.invalidateQueries({ queryKey: keys.campaign(id) }));
   useRefreshOnFocus(keys.campaign(id));
 
-  if (!campaign) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!campaign) return <Screen title="Limpeza">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   const shown = toPublicCampaign(campaign);
   const status = statusInfo(campaign.editStatus);

@@ -6,7 +6,7 @@ import { keys, useAttention } from '@/api/queries';
 import type { Attention } from '@/api/types';
 import { StripeChart } from '@/components/Awning';
 import { Icon, type IconName } from '@/components/Icon';
-import { Screen } from '@/components/Screen';
+import { Screen, ScreenHeader } from '@/components/Screen';
 import { useTabBarSpace } from '@/components/TabBar';
 import { Text } from '@/components/Text';
 import { Button, Card, EmptyState, ErrorState, isOffline, Loading, OfflineNotice } from '@/components/ui';
@@ -30,7 +30,7 @@ export default function DashboardScreen() {
   const hello = `Olá, ${firstName(profile?.name ?? '')}`;
 
   if (!data) {
-    if (isPending) return <Screen leading="none"><Loading /></Screen>;
+    if (isPending) return <Screen title="Resumo" eyebrow={hello} leading="none"><Loading /></Screen>;
     return (
       <Screen title={isOffline(error) ? 'Não há ligação' : 'Resumo'} eyebrow={hello} leading="none" bottomSpace={tabBar}>
         {isOffline(error) ? (
@@ -118,19 +118,22 @@ function Totals({ totals, tasks, onTasks }: { totals: Attention['totals']; tasks
   const tabBar = useTabBarSpace();
   const stripes = wasteStripes(totals.wasteByType);
   return (
-    <ScrollView style={{ backgroundColor: colors.background }} contentInsetAdjustmentBehavior="never" contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar + spacing.xl }}>
-      {stripes.length > 0 ? <StripeChart stripes={stripes} height={height * 0.46} /> : <View style={{ height: insets.top + spacing.xxl }} />}
-      <View style={styles.totals}>
-        <Text style={[type.number, { textAlign: 'center' }]}>{formatKg(totals.totalImpactWeightKg)}</Text>
-        <Card style={styles.figures}>
-          <Figure value={totals.campaignCount} label="campanhas" />
-          <Figure value={totals.userCount} label="pessoas" />
-          <Figure value={totals.beachCount} label="praias" />
-        </Card>
-        <Button title={tasks > 0 ? things(tasks) : 'Voltar ao resumo'} onPress={onTasks} />
-        <Button title="Ver tudo ao pormenor" variant="ghost" onPress={() => router.push('/numbers')} />
-      </View>
-    </ScrollView>
+    <View style={{ flex: 1, paddingTop: insets.top + spacing.sm, backgroundColor: colors.background }}>
+      <ScreenHeader title="Números da Mariva" leading="none" />
+      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar + spacing.xl }}>
+        {stripes.length > 0 ? <StripeChart stripes={stripes} height={height * 0.4} /> : null}
+        <View style={styles.totals}>
+          <Text style={[type.number, { textAlign: 'center' }]}>{formatKg(totals.totalImpactWeightKg)}</Text>
+          <Card style={styles.figures}>
+            <Figure value={totals.campaignCount} label="campanhas" />
+            <Figure value={totals.userCount} label="pessoas" />
+            <Figure value={totals.beachCount} label="praias" />
+          </Card>
+          <Button title={tasks > 0 ? things(tasks) : 'Voltar ao resumo'} onPress={onTasks} />
+          <Button title="Ver tudo ao pormenor" variant="ghost" onPress={() => router.push('/numbers')} />
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 

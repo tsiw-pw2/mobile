@@ -13,7 +13,7 @@ import { campaignHasStarted, formatKg, hoursLabel, shortBeach, shortDay, todayIs
 import { palette, radius, spacing, type } from '@/lib/theme';
 
 export default function DayScreen() {
-  return <ManagedCampaign live>{(campaign) => <Panel campaign={campaign} />}</ManagedCampaign>;
+  return <ManagedCampaign title="Painel do dia" live>{(campaign) => <Panel campaign={campaign} />}</ManagedCampaign>;
 }
 
 function Panel({ campaign }: { campaign: CampaignDetails }) {

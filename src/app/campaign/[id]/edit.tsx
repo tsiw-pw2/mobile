@@ -13,7 +13,7 @@ import { campaignDraft, campaignEditForm, showServerError } from '@/lib/forms';
 import { colors, type } from '@/lib/theme';
 
 export default function EditCampaignScreen() {
-  return <ManagedCampaign>{(campaign) => <EditForm campaign={campaign} />}</ManagedCampaign>;
+  return <ManagedCampaign title="Editar limpeza">{(campaign) => <EditForm campaign={campaign} />}</ManagedCampaign>;
 }
 
 function EditForm({ campaign }: { campaign: CampaignDetails }) {

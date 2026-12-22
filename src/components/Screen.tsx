@@ -14,7 +14,7 @@ export function goBack() {
 }
 
 type HeaderProps = {
-  title?: string;
+  title: string;
   subtitle?: string | null;
   // Linha pequena por cima do título.
   eyebrow?: string;
@@ -26,12 +26,12 @@ type HeaderProps = {
   elevated?: boolean;
 };
 
-// Topo de todos os ecrãs: botão redondo, passos opcionais e título grande.
+// Topo de todos os ecrãs: botão redondo, passos opcionais e título grande, sempre presente (também a carregar e com erro).
 export function ScreenHeader({ title, subtitle, eyebrow, leading = 'back', onLeading = goBack, right, steps, elevated }: HeaderProps) {
   const button = leading === 'none' ? null : (
     <IconButton icon={leading === 'back' ? 'chevron-left' : 'x'} label={leading === 'back' ? 'Voltar' : 'Fechar'} onPress={onLeading} elevated={elevated} />
   );
-  const heading = title ? (
+  const heading = (
     <View style={{ flex: leading === 'none' ? 1 : undefined, gap: spacing.xs }}>
       {eyebrow ? <Text style={styles.subtitle}>{eyebrow}</Text> : null}
       <Text style={type.title} accessibilityRole="header">
@@ -39,7 +39,7 @@ export function ScreenHeader({ title, subtitle, eyebrow, leading = 'back', onLea
       </Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
-  ) : null;
+  );
   return (
     <View style={styles.header}>
       {button || right ? (

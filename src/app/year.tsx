@@ -27,10 +27,10 @@ export default function YearScreen() {
   const history = useMyRegistrations().data?.items ?? [];
   const campaigns = useParticipatingCampaigns().data?.items ?? [];
 
-  if (!impact) return <Screen leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!impact) return <Screen title="Retrospetiva" leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
   if (impact.campaignsCount === 0) {
     return (
-      <Screen leading="close">
+      <Screen title="Retrospetiva" leading="close">
         <EmptyState title={`Ainda não há ${year} para contar`} message="Precisas de uma limpeza com presença confirmada." />
       </Screen>
     );
@@ -138,7 +138,7 @@ export default function YearScreen() {
       </>
     ),
   });
-  return <StoryPlayer slides={slides} />;
+  return <StoryPlayer title="Retrospetiva" slides={slides} />;
 }
 
 const styles = StyleSheet.create({

@@ -9,7 +9,7 @@ import { usePullToRefresh } from '@/hooks/useRefresh';
 import { spacing } from '@/lib/theme';
 
 export default function PeopleScreen() {
-  return <ManagedCampaign live>{(campaign) => <People campaign={campaign} />}</ManagedCampaign>;
+  return <ManagedCampaign title="Pessoas" live>{(campaign) => <People campaign={campaign} />}</ManagedCampaign>;
 }
 
 function People({ campaign }: { campaign: CampaignDetails }) {

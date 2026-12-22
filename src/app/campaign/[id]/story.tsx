@@ -21,7 +21,7 @@ import { bottlesFor, formatNumber, hoursInWords, wasteKind, wasteSentence, waste
 export default function StoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: campaign, error, isPending, refetch } = useCampaign(id);
-  if (!campaign) return <Screen leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!campaign) return <Screen title="Retrospetiva" leading="close">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
   return <CampaignStory campaign={campaign} />;
 }
 
@@ -67,6 +67,7 @@ function CampaignStory({ campaign }: { campaign: CampaignDetails }) {
   if (kg <= 0) {
     return (
       <StoryPlayer
+        title="Retrospetiva"
         slides={[
           opening,
           {
@@ -279,7 +280,7 @@ function CampaignStory({ campaign }: { campaign: CampaignDetails }) {
     },
   );
 
-  return <StoryPlayer slides={slides} />;
+  return <StoryPlayer title="Retrospetiva" slides={slides} />;
 }
 
 function Stat({ value, label }: { value: string; label: string }) {

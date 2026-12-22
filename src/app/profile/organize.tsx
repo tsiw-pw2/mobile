@@ -36,14 +36,14 @@ export default function OrganizeScreen() {
   if (request === undefined) return <Screen title={TITLE}>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
   if (request?.status === 'pending') {
     return (
-      <Screen footer={<Button title="Voltar ao perfil" onPress={goBack} />}>
+      <Screen title={TITLE} footer={<Button title="Voltar ao perfil" onPress={goBack} />}>
         <EmptyState mood="happy" title="O teu pedido está a ser visto" message={`Pediste para organizar limpezas com ${request.groupName}, em ${request.municipality}. A resposta aparece aqui.`} />
       </Screen>
     );
   }
   if (request?.status === 'approved') {
     return (
-      <Screen footer={<Button title="Atualizar a conta" onPress={() => void refreshProfile().then(goBack, goBack)} />}>
+      <Screen title={TITLE} footer={<Button title="Atualizar a conta" onPress={() => void refreshProfile().then(goBack, goBack)} />}>
         <EmptyState mood="happy" title="Já podes organizar" message="O teu pedido foi aprovado. Se ainda não vês as opções, termina a sessão e volta a entrar." />
       </Screen>
     );

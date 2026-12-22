@@ -33,7 +33,7 @@ const STEPS: Step[] = ['day', 'time', 'people', 'details'];
 export default function NewCampaignScreen() {
   const { beach } = useLocalSearchParams<{ beach?: string }>();
   const { data: beaches, error, isPending, refetch } = useAllBeaches();
-  if (!beaches) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!beaches) return <Screen title="Nova limpeza">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
   return <Wizard beaches={beaches} initial={beaches.find((b) => b.id === beach)} />;
 }
 

@@ -8,20 +8,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keys, useMyImpact } from '@/api/queries';
 import { StripeChart } from '@/components/Awning';
 import { Mascot } from '@/components/Mascot';
-import { goBack, Screen } from '@/components/Screen';
+import { Screen, ScreenHeader } from '@/components/Screen';
 import { ShareCard } from '@/components/ShareCard';
 import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
-import { Badge, Button, ErrorState, IconButton, Loading } from '@/components/ui';
+import { Badge, Button, ErrorState, Loading } from '@/components/ui';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import { formatKg, plural } from '@/lib/domain';
 import { shareView } from '@/lib/share';
 import { colors, palette, spacing, type } from '@/lib/theme';
 import { wasteStripes } from '@/lib/waste';
 
+const TITLE = 'O teu impacto';
+
 type Props = { bottomSpace: number; leading: 'back' | 'none' };
 
-// O toldo da pessoa: uma risca por tipo de resíduo, a partir do topo do ecrã.
+// O toldo da pessoa: uma risca por tipo de resíduo, por baixo do título.
 export function ImpactView({ bottomSpace, leading }: Props) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -32,7 +34,7 @@ export function ImpactView({ bottomSpace, leading }: Props) {
   const card = useRef<ComponentRef<typeof View>>(null);
   const [sharing, setSharing] = useState(false);
 
-  if (!impact) return <Screen leading={leading}>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!impact) return <Screen title={TITLE} leading={leading}>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   async function share() {
     setSharing(true);
@@ -48,20 +50,21 @@ export function ImpactView({ bottomSpace, leading }: Props) {
   const { campaignsCount: count, totalImpactWeightKg: kg } = impact;
   const stripes = wasteStripes(impact.wasteByType);
   const cleanups = plural(count, 'limpeza', 'limpezas');
-  const chart = height * 0.46;
+  const chart = height * 0.4;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, paddingTop: insets.top + spacing.sm, backgroundColor: colors.background }}>
+      <ScreenHeader title={TITLE} leading={leading} />
       <ScrollView
         contentContainerStyle={{ flexGrow: 1, paddingBottom: bottomSpace + spacing.lg }}
         contentInsetAdjustmentBehavior="never"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={insets.top} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {stripes.length > 0 ? (
           <StripeChart stripes={stripes} height={chart} />
         ) : (
           <>
-            <View style={{ height: 120 + insets.top / 2, flexDirection: 'row' }}>
+            <View style={{ height: 120, flexDirection: 'row' }}>
               {[0, 1, 2, 3, 4].map((i) => (
                 <View key={i} style={[styles.emptyStripe, { backgroundColor: i % 2 ? palette.neutral100 : palette.neutral200 }]} />
               ))}
@@ -86,7 +89,6 @@ export function ImpactView({ bottomSpace, leading }: Props) {
           </View>
         </View>
       </ScrollView>
-      {leading === 'back' ? <IconButton icon="chevron-left" label="Voltar" elevated onPress={goBack} style={[styles.back, { top: insets.top + spacing.sm }]} /> : null}
       {/* Fora do ecrã: só existe para sair como imagem. */}
       <View style={styles.offscreen} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <ShareCard ref={card} intro="Já ajudei a tirar" value={formatKg(kg)} text="de lixo das praias" detail={`${cleanups}, ${plural(impact.beachesCount, 'praia', 'praias')}`} />
@@ -108,6 +110,5 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xl, gap: spacing.sm },
   text: { ...type.body, color: colors.textSoft, textAlign: 'center', maxWidth: 260 },
   actions: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.lg },
-  back: { position: 'absolute', left: spacing.lg },
   offscreen: { position: 'absolute', left: -1000, top: 0 },
 });

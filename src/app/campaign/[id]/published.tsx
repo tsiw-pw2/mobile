@@ -11,19 +11,16 @@ import { palette, spacing, type } from '@/lib/theme';
 
 export default function PublishedScreen() {
   return (
-    <ManagedCampaign>
+    <ManagedCampaign title="Limpeza publicada">
       {(campaign) => {
         const beach = campaign.beaches[0]?.name ?? '';
         const invite = `${campaign.title}, ${longDay(campaign.startDate)}, ${hoursLabel(campaign).toLowerCase()}. ${campaign.meetingLocation}, ${beach}. Procura-a no mapa da Mariva para te inscreveres.`;
         return (
           <Screen
+            title="Está publicada"
             leading="none"
             background={palette.green}
-            right={
-              <View style={{ flex: 1 }}>
-                <IconButton icon="x" label="Fechar" elevated onPress={() => router.dismissTo('/')} />
-              </View>
-            }
+            right={<IconButton icon="x" label="Fechar" elevated onPress={() => router.dismissTo('/')} />}
             footer={
               <>
                 <Button title="Partilhar" onPress={() => void shareText(invite)} />
@@ -31,11 +28,8 @@ export default function PublishedScreen() {
               </>
             }
           >
-            <View style={{ alignItems: 'center', gap: spacing.xl, marginBottom: spacing.xl }}>
+            <View style={{ alignItems: 'center', marginBottom: spacing.xl }}>
               <Mascot size={128} />
-              <Text style={type.title} accessibilityRole="header">
-                Está publicada
-              </Text>
             </View>
             <AwningCard style={{ marginHorizontal: spacing.lg }}>
               <View style={{ padding: 20, gap: spacing.md }}>

@@ -20,14 +20,14 @@ export default function RequestsScreen() {
   const [answering, setAnswering] = useState(false);
   const card = useRef<SwipeCardHandle>(null);
 
-  if (!data) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!data) return <Screen title="Pedidos">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
   // Um pedido respondido sai logo, sem esperar que a lista volte da API.
   const requests = data.items.filter((r) => !decided.includes(r.id));
   const waiting = data.total - (data.items.length - requests.length);
   const [request] = requests;
   if (!request) {
     return (
-      <Screen footer={<Button title="Voltar ao resumo" onPress={goBack} />}>
+      <Screen title="Pedidos" footer={<Button title="Voltar ao resumo" onPress={goBack} />}>
         <EmptyState mood="happy" title="Não há pedidos à espera" message="Os novos pedidos aparecem no resumo." />
       </Screen>
     );
@@ -62,6 +62,7 @@ export default function RequestsScreen() {
 
   return (
     <Screen
+      title="Pedidos"
       background={palette.sun}
       elevated
       right={<Text style={[type.bodyMedium, styles.counter]}>{`Pedido ${decided.length + 1} de ${decided.length + waiting}`}</Text>}

@@ -77,11 +77,12 @@ export function PresenceScanner({ campaignId, onShowMine, onManual, children }: 
     }
   }
 
-  if (!permission) return <Loading />;
+  if (!permission) return <Screen title="Ler QR" leading="close"><Loading /></Screen>;
   if (!permission.granted) {
     const refused = !permission.canAskAgain;
     return (
       <Screen
+        title="Ler QR"
         leading="close"
         footer={
           <>
@@ -107,6 +108,7 @@ export function PresenceScanner({ campaignId, onShowMine, onManual, children }: 
     const { payload } = state;
     return (
       <Screen
+        title="Presença marcada"
         leading="none"
         background={palette.green}
         right={<IconButton icon="x" label="Fechar" elevated onPress={goBack} />}
@@ -122,7 +124,6 @@ export function PresenceScanner({ campaignId, onShowMine, onManual, children }: 
         <Text style={[type.number, styles.centered, { marginTop: spacing.xl }]} adjustsFontSizeToFit numberOfLines={1}>
           Olá, {firstName(payload.n) || 'boas-vindas'}
         </Text>
-        <Text style={[type.label, styles.centered]}>Presença marcada</Text>
         <Card color={palette.white} style={styles.person}>
           <Avatar name={payload.n || '?'} />
           <View style={{ flex: 1 }}>
@@ -144,7 +145,12 @@ export function PresenceScanner({ campaignId, onShowMine, onManual, children }: 
         </View>
         <View style={[styles.bar, { top: insets.top + spacing.sm }]}>
           <IconButton icon="x" label="Fechar" elevated onPress={goBack} />
-          {onShowMine ? <IconButton icon="qr-code" label="Ver o meu QR" elevated onPress={onShowMine} /> : null}
+          <View style={styles.title}>
+            <Text style={type.subheading} accessibilityRole="header">
+              Ler QR
+            </Text>
+          </View>
+          {onShowMine ? <IconButton icon="qr-code" label="Ver o meu QR" elevated onPress={onShowMine} /> : <View style={{ width: 44 }} />}
         </View>
       </View>
       <View style={[styles.sheet, { flex: children && !state ? 1.1 : undefined }]}>
@@ -180,6 +186,8 @@ const styles = StyleSheet.create({
   frameWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   frame: { width: 220, height: 220, borderWidth: 4, borderRadius: radius.sheet },
   bar: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', justifyContent: 'space-between' },
+  // Fundo branco: por trás está a imagem da câmara.
+  title: { height: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: palette.white },
   sheet: { backgroundColor: palette.white, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderCurve: 'continuous' },
   centered: { textAlign: 'center' },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, alignSelf: 'stretch', marginTop: spacing.xxl },

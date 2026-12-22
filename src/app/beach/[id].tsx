@@ -12,7 +12,7 @@ export default function EditBeachScreen() {
   const update = useUpdateBeach();
   const remove = useDeleteBeach();
 
-  if (!beach) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!beach) return <Screen title="Editar praia">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   async function handleDelete() {
     const deleted = await tray.ask({

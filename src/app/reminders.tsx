@@ -24,6 +24,7 @@ export default function RemindersPromptScreen() {
 
   return (
     <Screen
+      title="Avisos"
       leading="none"
       footer={
         <>

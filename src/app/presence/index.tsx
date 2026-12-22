@@ -51,7 +51,7 @@ function MyTicket({ preferredId, fresh, onScan }: TicketProps) {
 
   if (!selectedId) {
     return (
-      <Screen leading="close" right={onScan ? <IconButton icon="camera" label="Ler QR" onPress={onScan} /> : null}>
+      <Screen title="O teu bilhete" leading="close" right={onScan ? <IconButton icon="camera" label="Ler QR" onPress={onScan} /> : null}>
         {isPending ? (
           <Loading />
         ) : !data ? (
@@ -116,7 +116,7 @@ function CampaignTicket({ campaignId, fresh, chips, onScan }: CampaignTicketProp
 
   if (!campaign || !registration || registration.status === 2) {
     return (
-      <Screen leading="close">
+      <Screen title="O teu bilhete" leading="close">
         {isPending ? (
           <Loading />
         ) : campaign ? (
@@ -135,6 +135,7 @@ function CampaignTicket({ campaignId, fresh, chips, onScan }: CampaignTicketProp
 
   return (
     <Screen
+      title={attended ? 'Presença confirmada' : 'Estás inscrito'}
       leading="none"
       background={background}
       right={
@@ -156,9 +157,6 @@ function CampaignTicket({ campaignId, fresh, chips, onScan }: CampaignTicketProp
       }
     >
       {chips}
-      <Text style={[type.title, { textAlign: 'center', marginBottom: spacing.xl }]} accessibilityRole="header">
-        {attended ? 'Presença confirmada' : 'Estás inscrito'}
-      </Text>
       <Ticket campaign={campaign} background={background}>
         {attended ? (
           <>

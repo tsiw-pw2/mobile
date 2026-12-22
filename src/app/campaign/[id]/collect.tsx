@@ -29,7 +29,7 @@ function groupByCategory(items: WasteItem[]): Category[] {
 }
 
 export default function CollectScreen() {
-  return <ManagedCampaign live>{(campaign) => <Collect campaign={campaign} />}</ManagedCampaign>;
+  return <ManagedCampaign title="Registar resíduos" live>{(campaign) => <Collect campaign={campaign} />}</ManagedCampaign>;
 }
 
 function Collect({ campaign }: { campaign: CampaignDetails }) {
@@ -38,10 +38,10 @@ function Collect({ campaign }: { campaign: CampaignDetails }) {
   const finish = useFinishCampaign(campaign, pending.kg);
   const [weighing, setWeighing] = useState<string | null>(null);
 
-  if (!data) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!data) return <Screen title="Registar resíduos">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
   if (!campaignHasStarted(campaign)) {
     return (
-      <Screen>
+      <Screen title="Registar resíduos">
         <EmptyState title="Ainda não começou" message="Só podes registar pesos depois da hora de início." />
       </Screen>
     );

@@ -19,7 +19,7 @@ const ROLES: { key: Role; label: string; title: (name: string) => string; text: 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: user, error, isPending, refetch } = useUser(id);
-  if (!user) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!user) return <Screen title="Perfil da pessoa">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
   return <Person user={user} />;
 }
 
@@ -56,6 +56,7 @@ function Person({ user }: { user: UserDetails }) {
 
   return (
     <Screen
+      title="Perfil da pessoa"
       contentStyle={{ gap: spacing.md }}
       footer={
         mine ? null : user.isBlocked ? (

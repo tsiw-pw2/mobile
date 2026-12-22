@@ -3,8 +3,9 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '@/components/Screen';
+import { Text } from '@/components/Text';
 import { IconButton, StepProgress } from '@/components/ui';
-import { palette, spacing } from '@/lib/theme';
+import { palette, spacing, type } from '@/lib/theme';
 
 export type StoryControls = { next: () => void; restart: () => void };
 
@@ -20,7 +21,7 @@ export type StorySlide = {
 };
 
 // Retrospetiva: avança só com o toque (à esquerda recua) e sem animação entre ecrãs.
-export function StoryPlayer({ slides }: { slides: StorySlide[] }) {
+export function StoryPlayer({ title, slides }: { title: string; slides: StorySlide[] }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
@@ -44,7 +45,12 @@ export function StoryPlayer({ slides }: { slides: StorySlide[] }) {
       >
         <View style={styles.top}>
           <StepProgress step={index + 1} total={slides.length} color={ink} />
-          <IconButton icon="x" label="Fechar" elevated onPress={goBack} style={{ alignSelf: 'flex-end' }} />
+          <View style={styles.bar}>
+            <Text style={[type.heading, { flex: 1, color: ink }]} accessibilityRole="header">
+              {title}
+            </Text>
+            <IconButton icon="x" label="Fechar" elevated onPress={goBack} />
+          </View>
         </View>
         <View key={slide.key} style={[styles.content, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}>
           {typeof slide.content === 'function' ? slide.content({ next, restart: () => setIndex(0) }) : slide.content}
@@ -58,6 +64,7 @@ export function StoryPlayer({ slides }: { slides: StorySlide[] }) {
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.sm },
   content: { flex: 1, paddingHorizontal: spacing.xl },
   next: { position: 'absolute', right: 0, width: 120, height: 56 },
 });
