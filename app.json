@@ -40,7 +40,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#7DD3FC"
+          "backgroundColor": "#FFC64A"
         }
       ],
       [
@@ -61,7 +61,8 @@
       ],
       "expo-status-bar",
       "@react-native-community/datetimepicker",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-sharing"
     ],
     "scheme": "mariva"
   }
