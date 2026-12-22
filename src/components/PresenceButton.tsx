@@ -8,7 +8,7 @@ export function PresenceButton() {
   return (
     <Pressable
       onPress={() => router.push('/presence')}
-      hitSlop={10}
+      hitSlop={11}
       style={{ marginRight: 16 }}
       accessibilityRole="button"
       accessibilityLabel="Abrir presença por QR code"

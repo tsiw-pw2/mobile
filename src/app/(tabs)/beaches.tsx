@@ -1,16 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
 import { useBeaches } from '@/api/queries';
 import type { Beach } from '@/api/types';
 import { Card, EmptyState, ErrorState, ListItem, Loading, OfflineNotice } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useHeaderAddButton } from '@/hooks/useHeaderAddButton';
 import { usePullToRefresh } from '@/hooks/useRefresh';
-import { districtLabel } from '@/lib/domain';
+import { canManage, districtLabel } from '@/lib/domain';
 import { colors, palette, radius, spacing } from '@/lib/theme';
 
 export default function BeachesScreen() {
+  const manages = canManage(useAuth().profile);
+  useHeaderAddButton('Nova praia', '/beach/new');
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
   const { data, error, isPending, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useBeaches(q || undefined);
@@ -30,6 +35,7 @@ export default function BeachesScreen() {
             value={search}
             onChangeText={setSearch}
             placeholder="Pesquisar por praia ou concelho"
+            accessibilityLabel="Pesquisar por praia ou concelho"
             placeholderTextColor={colors.muted}
             style={styles.searchInput}
             clearButtonMode="while-editing"
@@ -71,7 +77,23 @@ export default function BeachesScreen() {
                     {item.municipality} · {districtLabel(item.district)}
                   </Text>
                 </View>
-                <Pressable onPress={() => openInMaps(item)} hitSlop={10} accessibilityLabel="Abrir no mapa">
+                {manages ? (
+                  <Pressable
+                    onPress={() => router.push(`/beach/${item.id}`)}
+                    hitSlop={11}
+                    style={{ marginRight: spacing.sm }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Editar ${item.name}`}
+                  >
+                    <Ionicons name="create-outline" size={22} color={colors.primary} />
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={() => openInMaps(item)}
+                  hitSlop={11}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Abrir ${item.name} no mapa`}
+                >
                   <Ionicons name="navigate-outline" size={22} color={colors.primary} />
                 </Pressable>
               </Card>

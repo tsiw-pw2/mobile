@@ -144,6 +144,14 @@ export type Beach = {
   longitude: string;
 };
 
+export type BeachDraft = {
+  name: string;
+  municipality: string;
+  district: string;
+  latitude: number;
+  longitude: number;
+};
+
 export type WasteItem = {
   id: string;
   name: string;

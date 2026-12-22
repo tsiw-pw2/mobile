@@ -1,6 +1,6 @@
 import { differenceInYears, format, isValid, parseISO, subYears } from 'date-fns';
 import { ApiError } from '@/api/client';
-import type { CampaignStatusKey, Profile, Role } from '@/api/types';
+import type { CampaignDetails, CampaignStatusKey, Profile, Role } from '@/api/types';
 import type { Tone } from './theme';
 
 // --- Estados de campanha (mesmas chaves que a API) ---
@@ -20,6 +20,14 @@ export function statusInfo(key: CampaignStatusKey | string | undefined | null) {
 
 // A API só aceita auto-inscrição quando a campanha está aberta a inscrições.
 export const ENROLLABLE_STATUSES = new Set<CampaignStatusKey>(['aberta_inscricoes']);
+
+// A API guarda este texto quando a campanha é criada sem informação; não é para voltar a enviar.
+const NO_MEETING_LOCATION = 'Local a definir';
+
+// Texto do campo "Informação / local de encontro" de uma campanha que já existe.
+export function campaignInformation(c: Pick<CampaignDetails, 'description' | 'meetingLocation'>): string {
+  return c.description ?? (c.meetingLocation === NO_MEETING_LOCATION ? '' : c.meetingLocation);
+}
 
 // --- Inscrições ---
 
@@ -104,6 +112,9 @@ export const DISTRICTS: { code: string; label: string }[] = [
   { code: 'beja', label: 'Beja' },
   { code: 'faro', label: 'Faro' },
 ];
+
+// Enquadramento inicial dos mapas: Portugal continental.
+export const PORTUGAL_REGION = { latitude: 39.6, longitude: -8.0, latitudeDelta: 6.4, longitudeDelta: 4.6 };
 
 // A API devolve o distrito ora como nome ("Porto"), ora como código ("porto"); aceitamos ambos.
 export function districtCodeFromLabel(value: string | null | undefined): string | null {
@@ -194,5 +205,12 @@ const API_MESSAGES: Record<string, string> = {
   'Phone must contain digits only': 'O telefone só pode conter dígitos.',
   'Invalid campaign dates': 'Datas da campanha inválidas.',
   'End date must be on or after start date': 'A data de fim não pode ser anterior ao início.',
+  'Municipality is required': 'Indica o concelho.',
+  'District is required': 'Escolhe o distrito.',
+  'Invalid district': 'Distrito inválido.',
+  'Invalid latitude': 'Latitude inválida.',
+  'Invalid longitude': 'Longitude inválida.',
+  'Name or municipality too long': 'O nome ou o concelho é demasiado longo.',
+  'Cannot delete beach while it is referenced': 'Esta praia está a ser usada em campanhas e não pode ser eliminada.',
   'Invalid comment body': 'Escreve um comentário válido.',
 };

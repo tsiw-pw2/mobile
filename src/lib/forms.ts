@@ -66,22 +66,60 @@ export const passwordForm = z
 
 // --- Campanhas ---
 
+const campaignFields = {
+  title: z.string().trim().min(1, 'Indica um título.').max(255, 'O título é demasiado longo.'),
+  startDate: z.string().min(1, 'Indica a data de início.'),
+  endDate: z.string(),
+  meetingTime: z.string().min(1, 'Indica a hora de encontro.'),
+  information: z.string().trim().max(8000, 'O texto é demasiado longo.'),
+};
+
+const endsAfterStart = (v: { startDate: string; endDate: string }) =>
+  !v.endDate || !v.startDate || v.endDate >= v.startDate;
+const endDateRule = {
+  path: ['endDate'],
+  error: 'A data de fim não pode ser anterior ao início.',
+  when: () => true,
+};
+
 export const campaignForm = z
   .object({
-    title: z.string().trim().min(1, 'Indica um título.'),
-    startDate: z.string().min(1, 'Indica a data de início.'),
-    endDate: z.string(),
-    meetingTime: z.string().min(1, 'Indica a hora de encontro.'),
-    information: z.string().trim(),
+    ...campaignFields,
     status: z.enum(['planeada', 'aberta_inscricoes', 'encerrada_inscricoes', 'em_progresso', 'concluida', 'cancelada']),
     district: z.string().min(1, 'Escolhe o distrito.'),
     beachIds: z.array(z.string()).min(1, 'Escolhe pelo menos uma praia.'),
   })
-  .refine((v) => !v.endDate || !v.startDate || v.endDate >= v.startDate, {
-    path: ['endDate'],
-    error: 'A data de fim não pode ser anterior ao início.',
-    when: () => true,
-  });
+  .refine(endsAfterStart, endDateRule);
+
+// A API não deixa mudar as praias nem o distrito depois de criar; o estado muda-se no ecrã da campanha.
+export const campaignEditForm = z.object(campaignFields).refine(endsAfterStart, endDateRule);
+
+export type CampaignEditValues = z.infer<typeof campaignEditForm>;
+
+// --- Praias ---
+
+// Aceita vírgula ou ponto. Devolve NaN se não for um número.
+export function parseCoordinate(value: string): number {
+  const text = value.trim().replace(',', '.');
+  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+}
+
+const coordinate = (max: number, missing: string, invalid: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, { error: missing, abort: true })
+    .refine((v) => Math.abs(parseCoordinate(v)) <= max, invalid);
+
+export const beachForm = z.object({
+  name: z.string().trim().min(1, 'Indica o nome da praia.').max(255, 'O nome é demasiado longo.'),
+  municipality: z.string().trim().min(1, 'Indica o concelho.').max(128, 'O concelho é demasiado longo.'),
+  district: z.string().min(1, 'Escolhe o distrito.'),
+  latitude: coordinate(90, 'Indica a latitude.', 'Latitude inválida.'),
+  longitude: coordinate(180, 'Indica a longitude.', 'Longitude inválida.'),
+});
+
+// --- Recolhas ---
 
 export const collectionForm = z.object({
   beachId: z.string().min(1, 'Escolhe a praia.'),
@@ -106,6 +144,13 @@ const FIELD_BY_MESSAGE: Record<string, string> = {
   'Invalid phone length': 'phone',
   'Phone must contain digits only': 'phone',
   'Invalid current password': 'current',
+  'Já existe uma praia com este nome.': 'name',
+  'Name or municipality too long': 'name',
+  'Municipality is required': 'municipality',
+  'District is required': 'district',
+  'Invalid district': 'district',
+  'Invalid latitude': 'latitude',
+  'Invalid longitude': 'longitude',
   'End date must be on or after start date': 'endDate',
 };
 

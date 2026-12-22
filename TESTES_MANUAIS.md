@@ -22,3 +22,13 @@ Só tem o que não dá para testar num browser. Cresce a cada passo do plano.
 - [ ] Em todos os formulários, o teclado não tapa o campo ativo (ver o último campo de cada um).
 - [ ] Comentário numa campanha: o teclado não tapa a caixa de texto.
 - [ ] Guardar com campos vazios: cada erro aparece junto do seu campo.
+
+## Passo 5: campanhas, filtros e praias
+- [ ] Mudar de separador e abrir ecrãs: sem animação de transição.
+- [ ] Campanhas: os filtros "Distrito" e "Data" abrem o painel, e a lista longa desliza dentro dele.
+- [ ] Editar uma campanha minha: os dados vêm preenchidos e o ecrã abre por cima da campanha.
+- [ ] Cancelar uma campanha: o painel de confirmação abre e a campanha sai do mapa.
+- [ ] Nova praia: tocar no mapa preenche latitude e longitude; arrastar o pino também.
+- [ ] Nova praia: dá para deslizar o ecrã e mover o mapa sem um atrapalhar o outro.
+- [ ] Eliminar uma praia de teste (não uma que esteja em campanhas).
+- [ ] VoiceOver ligado: botões só com ícone e campos dizem o que são.

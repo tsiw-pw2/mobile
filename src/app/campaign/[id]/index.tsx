@@ -9,7 +9,7 @@ import {
   useDeleteCampaign,
   useEnroll,
   usePatchRegistration,
-  useUpdateCampaignStatus,
+  useUpdateCampaign,
 } from '@/api/queries';
 import type { CampaignStatusKey } from '@/api/types';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
@@ -38,7 +38,7 @@ export default function CampaignScreen() {
   const { data: campaign, error, isPending, refetch } = useCampaign(id);
   const enroll = useEnroll();
   const patchRegistration = usePatchRegistration();
-  const updateStatus = useUpdateCampaignStatus();
+  const updateCampaign = useUpdateCampaign();
   const deleteCampaign = useDeleteCampaign();
   // A chave do detalhe inclui os separadores: atualizam em conjunto.
   const { refreshing, onRefresh } = usePullToRefresh(() => client.invalidateQueries({ queryKey: keys.campaign(id) }));
@@ -85,6 +85,7 @@ export default function CampaignScreen() {
 
   function handleStatusChange(next: CampaignStatusKey) {
     if (next === campaign!.editStatus) return;
+    if (next === 'cancelada') return handleCancelCampaign();
     const label = statusInfo(next).label;
     void tray.ask({
       title: 'Alterar estado?',
@@ -92,8 +93,22 @@ export default function CampaignScreen() {
       icon: 'swap-horizontal',
       confirmLabel: 'Alterar',
       run: async () => {
-        await updateStatus.mutateAsync({ campaign: campaign!, status: next });
+        await updateCampaign.mutateAsync({ campaign: campaign!, changes: { status: next } });
         return { title: 'Estado alterado', message: label };
+      },
+    });
+  }
+
+  function handleCancelCampaign() {
+    void tray.ask({
+      title: 'Cancelar campanha?',
+      message: 'Deixa de aceitar inscrições e sai do mapa. Os dados ficam guardados e podes voltar a mudar o estado.',
+      icon: 'close-circle-outline',
+      confirmLabel: 'Cancelar campanha',
+      destructive: true,
+      run: async () => {
+        await updateCampaign.mutateAsync({ campaign: campaign!, changes: { status: 'cancelada' } });
+        return { title: 'Campanha cancelada' };
       },
     });
   }
@@ -226,9 +241,15 @@ export default function CampaignScreen() {
               {m.pendingRegistrationsCount} inscrição(ões) pendente(s) — vê o separador «Inscrições».
             </Text>
           ) : null}
-          {permissions.remove ? (
-            <Button title="Eliminar campanha" variant="danger" icon="trash-outline" small onPress={handleDelete} style={{ marginTop: spacing.md, alignSelf: 'flex-start' }} />
-          ) : null}
+          <View style={styles.manageActions}>
+            <Button title="Editar campanha" variant="secondary" icon="create-outline" small onPress={() => router.push(`/campaign/${campaign.id}/edit`)} />
+            {campaign.editStatus !== 'cancelada' && campaign.editStatus !== 'concluida' ? (
+              <Button title="Cancelar campanha" variant="secondary" icon="close-circle-outline" small onPress={handleCancelCampaign} />
+            ) : null}
+            {permissions.remove ? (
+              <Button title="Eliminar campanha" variant="danger" icon="trash-outline" small onPress={handleDelete} />
+            ) : null}
+          </View>
         </>
       ) : null}
 
@@ -281,6 +302,7 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   muted: { color: colors.textSoft, fontSize: 14 },
   statusChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
+  manageActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   wasteRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
   wasteName: { fontWeight: '600', color: colors.text },
 });

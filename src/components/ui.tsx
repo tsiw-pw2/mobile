@@ -52,6 +52,8 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       onPress={onPress}
       disabled={isDisabled}
+      // Área de toque de pelo menos 44 pontos, sem mudar o aspeto.
+      hitSlop={small ? { top: 4, bottom: 4 } : undefined}
       style={[
         styles.button,
         small && styles.buttonSmall,
@@ -115,6 +117,9 @@ export function Field({ label, error, hint, required, optional, style, onFocus, 
       </FieldLabel>
       <TextInput
         placeholderTextColor={palette.neutral500}
+        // O leitor de ecrã não liga sozinho a etiqueta nem o erro ao campo.
+        accessibilityLabel={label}
+        accessibilityHint={error ?? hint}
         onFocus={(e) => {
           setFocused(true);
           onFocus?.(e);
@@ -186,7 +191,9 @@ export function Chip({ label, selected, onPress, dropdown }: { label: string; se
   return (
     <PressableScale
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected }}
+      hitSlop={{ top: 5, bottom: 5 }}
       onPress={onPress}
       style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
     >

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { AccessibilityInfo, Modal, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
@@ -243,6 +243,8 @@ function Ask({ options, busy, onConfirm, onCancel }: { options: AskOptions; busy
 }
 
 function Choose({ options, onSelect, onCancel }: { options: ChooseOptions; onSelect: (key: string) => void; onCancel: () => void }) {
+  // Listas longas (ex.: distritos) deslizam dentro do painel em vez de saírem do ecrã.
+  const maxHeight = useWindowDimensions().height * 0.6;
   return (
     <>
       <View style={styles.chooseHeader}>
@@ -251,23 +253,25 @@ function Choose({ options, onSelect, onCancel }: { options: ChooseOptions; onSel
           <Ionicons name="close" size={18} color={palette.neutral500} />
         </Pressable>
       </View>
-      {options.choices.map((c) => {
-        const active = c.key === options.selected;
-        return (
-          <PressableScale
-            key={c.key}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: active }}
-            onPress={() => onSelect(c.key)}
-            pressedScale={0.98}
-            style={[styles.choice, active && styles.choiceActive]}
-          >
-            <View style={[styles.dot, { backgroundColor: c.color ?? palette.neutral300 }]} />
-            <Text style={styles.choiceText}>{c.label}</Text>
-            {active ? <Ionicons name="checkmark" size={20} color={palette.blue600} /> : null}
-          </PressableScale>
-        );
-      })}
+      <ScrollView style={[styles.choices, { maxHeight }]} alwaysBounceVertical={false}>
+        {options.choices.map((c) => {
+          const active = c.key === options.selected;
+          return (
+            <PressableScale
+              key={c.key}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active }}
+              onPress={() => onSelect(c.key)}
+              pressedScale={0.98}
+              style={[styles.choice, active && styles.choiceActive]}
+            >
+              <View style={[styles.dot, { backgroundColor: c.color ?? palette.neutral300 }]} />
+              <Text style={styles.choiceText}>{c.label}</Text>
+              {active ? <Ionicons name="checkmark" size={20} color={palette.blue600} /> : null}
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
     </>
   );
 }
@@ -313,13 +317,13 @@ const styles = StyleSheet.create({
     backgroundColor: palette.neutral100,
   },
   chooseHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
+  choices: { marginHorizontal: -spacing.md, flexGrow: 0 },
   choice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     minHeight: 48,
     paddingHorizontal: spacing.md,
-    marginHorizontal: -spacing.md,
     borderRadius: radius.lg,
   },
   choiceActive: { backgroundColor: palette.neutral100 },

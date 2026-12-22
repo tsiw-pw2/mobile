@@ -125,6 +125,8 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
           ...darkHeader,
           contentStyle: { backgroundColor: colors.background },
           headerBackTitle: 'Voltar',
+          // Sem transições entre páginas.
+          animation: 'none',
         }}
       >
         {/* Página inicial (mapa) acessível sem sessão iniciada. */}
@@ -136,7 +138,11 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="campaign/[id]/index" options={{ title: 'Campanha' }} />
           <Stack.Screen name="campaign/[id]/collect" options={{ ...lightHeader, title: 'Registar recolha', presentation: 'modal' }} />
+          <Stack.Screen name="campaign/[id]/edit" options={{ ...lightHeader, title: 'Editar campanha', presentation: 'modal' }} />
           <Stack.Protected guard={canManage(profile)}>
+            {/* Não são modais: o painel de confirmação não abre por cima de um modal no iPhone. */}
+            <Stack.Screen name="beach/new" options={{ title: 'Nova praia' }} />
+            <Stack.Screen name="beach/[id]" options={{ title: 'Editar praia' }} />
             <Stack.Screen name="campaign/new" options={{ ...lightHeader, title: 'Nova campanha', presentation: 'modal' }} />
           </Stack.Protected>
           <Stack.Screen name="profile/edit" options={{ title: 'Editar perfil' }} />

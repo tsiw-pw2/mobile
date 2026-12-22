@@ -45,8 +45,8 @@ export default function TabsLayout() {
                 <Text style={styles.signInText}>Entrar</Text>
               </Pressable>
             ),
-        // O ecrã novo entra do lado do separador escolhido.
-        animation: 'shift',
+        // Sem transições entre páginas.
+        animation: 'none',
         tabBarShowLabel: false,
         tabBarActiveTintColor: palette.white,
         tabBarInactiveTintColor: colors.chromeMuted,

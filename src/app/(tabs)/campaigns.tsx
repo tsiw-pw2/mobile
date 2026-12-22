@@ -1,21 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useNavigation } from 'expo-router';
-import { useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
-import { keys, useCampaigns } from '@/api/queries';
+import { keys, useAllBeaches, useCampaigns } from '@/api/queries';
 import type { CampaignScope } from '@/api/services';
 import type { CampaignListItem, CampaignStatusKey } from '@/api/types';
-import { PresenceButton } from '@/components/PresenceButton';
 import { useTray } from '@/components/Tray';
 import { Badge, Card, Chip, EmptyState, ErrorState, InfoRow, ListItem, Loading, OfflineNotice } from '@/components/ui';
-import { useAuth } from '@/context/AuthContext';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useHeaderAddButton } from '@/hooks/useHeaderAddButton';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
-import { CAMPAIGN_STATUSES, canManage, statusInfo } from '@/lib/domain';
+import { DATE_FILTERS, dateFilterRange, type DateFilterKey } from '@/lib/dateFilters';
+import { CAMPAIGN_STATUSES, districtCodeFromLabel, districtLabel, DISTRICTS, statusInfo } from '@/lib/domain';
 import { colors, radius, spacing, tones } from '@/lib/theme';
 
-const ALL_STATUSES = 'all';
+const ALL = 'all';
 // Versões curtas para o filtro caber numa linha.
 const SHORT_STATUS: Partial<Record<CampaignStatusKey, string>> = {
   aberta_inscricoes: 'Abertas',
@@ -28,52 +28,60 @@ const SCOPES: { key: CampaignScope; label: string }[] = [
 ];
 
 export default function CampaignsScreen() {
-  const { profile } = useAuth();
   const tray = useTray();
-  const navigation = useNavigation();
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState<CampaignScope>('all');
   const [status, setStatus] = useState<CampaignStatusKey | null>(null);
+  const [district, setDistrict] = useState<string | null>(null);
+  const [dates, setDates] = useState<DateFilterKey | null>(null);
+  const beaches = useAllBeaches().data?.items;
   const q = useDebounced(search.trim());
   const { data, error, isPending, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useCampaigns({
     q: q || undefined,
     status: status ?? undefined,
     scope,
+    district: district ?? undefined,
+    ...(dates ? dateFilterRange(dates) : {}),
   });
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
   // Atualizar ao voltar ao separador (ex.: inscrições feitas noutro telemóvel).
   useRefreshOnFocus([...keys.campaigns, 'list']);
-  const filtered = q !== '' || status != null || scope !== 'all';
+  const filtered = q !== '' || status != null || scope !== 'all' || district != null || dates != null;
 
-  // Organizadores e administradores têm também o botão "Nova campanha" no cabeçalho.
-  useLayoutEffect(() => {
-    if (!canManage(profile)) return;
-    navigation.setOptions({
-      headerRight: () => (
-        <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => router.push('/campaign/new')}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Nova campanha"
-          >
-            <Ionicons name="add-circle" size={28} color={colors.primary} />
-          </Pressable>
-          <PresenceButton />
-        </View>
-      ),
-    });
-  }, [navigation, profile]);
+  useHeaderAddButton('Nova campanha', '/campaign/new');
 
   function chooseStatus() {
     tray.choose({
       title: 'Estado da campanha',
-      selected: status ?? ALL_STATUSES,
+      selected: status ?? ALL,
       choices: [
-        { key: ALL_STATUSES, label: 'Todos os estados' },
+        { key: ALL, label: 'Todos os estados' },
         ...CAMPAIGN_STATUSES.map((s) => ({ key: s.key, label: s.label, color: tones[s.tone].fg })),
       ],
       onSelect: (key) => setStatus(CAMPAIGN_STATUSES.find((s) => s.key === key)?.key ?? null),
+    });
+  }
+
+  function chooseDistrict() {
+    // Só os distritos com praias; sem essa lista, mostramos todos.
+    const codes = beaches ? new Set(beaches.map((b) => districtCodeFromLabel(b.district))) : null;
+    tray.choose({
+      title: 'Distrito',
+      selected: district ?? ALL,
+      choices: [
+        { key: ALL, label: 'Todos os distritos' },
+        ...DISTRICTS.filter((d) => !codes || codes.has(d.code)).map((d) => ({ key: d.code, label: d.label })),
+      ],
+      onSelect: (key) => setDistrict(key === ALL ? null : key),
+    });
+  }
+
+  function chooseDates() {
+    tray.choose({
+      title: 'Data de início',
+      selected: dates ?? ALL,
+      choices: [{ key: ALL, label: 'Qualquer data' }, ...DATE_FILTERS],
+      onSelect: (key) => setDates(DATE_FILTERS.find((d) => d.key === key)?.key ?? null),
     });
   }
 
@@ -86,6 +94,7 @@ export default function CampaignsScreen() {
             value={search}
             onChangeText={setSearch}
             placeholder="Pesquisar campanhas"
+            accessibilityLabel="Pesquisar campanhas"
             placeholderTextColor={colors.muted}
             style={styles.searchInput}
             returnKeyType="search"
@@ -99,6 +108,10 @@ export default function CampaignsScreen() {
           <View style={styles.statusFilter}>
             <Chip label={status ? (SHORT_STATUS[status] ?? statusInfo(status).label) : 'Estado'} selected={status != null} onPress={chooseStatus} dropdown />
           </View>
+        </View>
+        <View style={[styles.chips, styles.moreFilters]}>
+          <Chip label={district ? districtLabel(district) : 'Distrito'} selected={district != null} onPress={chooseDistrict} dropdown />
+          <Chip label={DATE_FILTERS.find((d) => d.key === dates)?.label ?? 'Data'} selected={dates != null} onPress={chooseDates} dropdown />
         </View>
       </View>
 
@@ -155,7 +168,6 @@ function CampaignCard({ item }: { item: CampaignListItem }) {
 }
 
 const styles = StyleSheet.create({
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   filters: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, paddingTop: spacing.md },
   searchBox: {
     flexDirection: 'row',
@@ -170,6 +182,7 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 16, color: colors.text },
   chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  moreFilters: { paddingTop: 0 },
   statusFilter: { flex: 1, alignItems: 'flex-end' },
   list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   count: { color: colors.muted, fontSize: 13 },

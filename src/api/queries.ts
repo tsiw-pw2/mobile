@@ -7,8 +7,8 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import * as services from './services';
-import type { CampaignScope } from './services';
-import type { CampaignDetails, CampaignStatusKey, Paginated } from './types';
+import type { CampaignChanges, CampaignScope } from './services';
+import type { BeachDraft, CampaignDetails, CampaignStatusKey, Paginated } from './types';
 
 // Todos os pedidos dos ecrãs passam por aqui. As chaves são hierárquicas: invalidar `campaigns`
 // atualiza listas, detalhe, separadores e mapa.
@@ -19,6 +19,7 @@ export const keys = {
   publicMap: ['campaigns', 'map'] as const,
   campaign: (id: string) => ['campaigns', 'detail', id] as const,
   beaches: ['beaches'] as const,
+  beach: (id: string) => ['beaches', 'detail', id] as const,
   wasteItems: ['waste-items'] as const,
   dashboard: ['dashboard'] as const,
 };
@@ -51,12 +52,19 @@ function pagedOptions<T extends { id: string }>(
   });
 }
 
-export type CampaignFilters = { q?: string; status?: CampaignStatusKey; scope: CampaignScope };
+export type CampaignFilters = {
+  q?: string;
+  status?: CampaignStatusKey;
+  scope: CampaignScope;
+  district?: string;
+  from?: string;
+  to?: string;
+};
 
-export function useCampaigns({ q, status, scope }: CampaignFilters) {
+export function useCampaigns({ status, ...filters }: CampaignFilters) {
   return useInfiniteQuery(
-    pagedOptions([...keys.campaigns, 'list', { q, status, scope }], (page) =>
-      services.listCampaigns({ page, q, status: status ? [status] : undefined, scope }),
+    pagedOptions([...keys.campaigns, 'list', { status, ...filters }], (page) =>
+      services.listCampaigns({ page, status: status ? [status] : undefined, ...filters }),
     ),
   );
 }
@@ -116,6 +124,10 @@ export function useAllBeaches() {
   });
 }
 
+export function useBeach(id: string) {
+  return useQuery({ queryKey: keys.beach(id), queryFn: () => services.getBeach(id) });
+}
+
 export function useWasteItems() {
   return useQuery({ queryKey: keys.wasteItems, queryFn: services.listWasteItems });
 }
@@ -149,9 +161,9 @@ export const useChangePassword = () =>
 
 export const useCreateCampaign = () => useCampaignMutation(services.createCampaign);
 
-export const useUpdateCampaignStatus = () =>
-  useCampaignMutation((v: { campaign: CampaignDetails; status: CampaignStatusKey }) =>
-    services.updateCampaignStatus(v.campaign, v.status),
+export const useUpdateCampaign = () =>
+  useCampaignMutation((v: { campaign: CampaignDetails; changes: CampaignChanges }) =>
+    services.updateCampaign(v.campaign, v.changes),
   );
 
 export function useDeleteCampaign() {
@@ -196,3 +208,29 @@ export const useDeleteWasteCollection = () =>
   useCampaignMutation((v: { campaignId: string; collectionId: string }) =>
     services.deleteWasteCollection(v.campaignId, v.collectionId),
   );
+
+// O nome da praia aparece também nas campanhas, no mapa e no painel.
+function useBeachMutation<TVars, TData>(mutationFn: (vars: TVars) => Promise<TData>, deletedId?: (vars: TVars) => string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (_data, vars) => {
+      const gone = deletedId?.(vars);
+      return Promise.all([
+        client.invalidateQueries({
+          queryKey: keys.beaches,
+          // Como nas campanhas: não voltar a pedir o detalhe do que acabou de ser eliminado.
+          predicate: (query) => !(gone && query.queryKey[1] === 'detail' && query.queryKey[2] === gone),
+        }),
+        refreshCampaigns(client),
+      ]);
+    },
+  });
+}
+
+export const useCreateBeach = () => useBeachMutation(services.createBeach);
+
+export const useUpdateBeach = () =>
+  useBeachMutation((v: { id: string; draft: BeachDraft }) => services.updateBeach(v.id, v.draft));
+
+export const useDeleteBeach = () => useBeachMutation(services.deleteBeach, (id) => id);

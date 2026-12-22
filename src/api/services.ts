@@ -12,7 +12,10 @@ import {
   wasteCollectionSchema,
   wasteItemSchema,
 } from './schemas';
+import { campaignInformation } from '@/lib/domain';
 import type {
+  Beach,
+  BeachDraft,
   CampaignDetails,
   CampaignListItem,
   CampaignStatusKey,
@@ -100,6 +103,9 @@ export async function listCampaigns(params: {
   q?: string;
   status?: CampaignStatusKey[];
   scope?: CampaignScope;
+  district?: string;
+  from?: string;
+  to?: string;
 }) {
   const body = await api(
     `/campaigns${query({
@@ -107,6 +113,9 @@ export async function listCampaigns(params: {
       pageSize: params.pageSize ?? 10,
       q: params.q,
       status: params.status,
+      district: params.district,
+      from: params.from,
+      to: params.to,
       scope: params.scope && params.scope !== 'all' ? params.scope : undefined,
     })}`,
   );
@@ -142,8 +151,17 @@ export async function createCampaign(draft: {
   return parse(campaignListItemSchema, unwrap(await api('/campaigns', { method: 'POST', body: draft })));
 }
 
-// O PATCH da API exige o corpo completo da campanha; reenviamos os dados atuais com o novo estado.
-export async function updateCampaignStatus(campaign: CampaignDetails, status: CampaignStatusKey): Promise<void> {
+export type CampaignChanges = Partial<{
+  title: string;
+  meetingTime: string;
+  startDate: string;
+  endDate: string;
+  status: CampaignStatusKey;
+  information: string;
+}>;
+
+// O PATCH da API exige o corpo completo da campanha: juntamos as alterações aos dados atuais.
+export async function updateCampaign(campaign: CampaignDetails, changes: CampaignChanges): Promise<void> {
   await api(`/campaigns/${campaign.id}`, {
     method: 'PATCH',
     body: {
@@ -151,8 +169,9 @@ export async function updateCampaignStatus(campaign: CampaignDetails, status: Ca
       meetingTime: (campaign.meetingTime ?? '09:00').slice(0, 5),
       startDate: campaign.startDate,
       endDate: campaign.endDate,
-      status,
-      information: campaign.description ?? campaign.meetingLocation ?? '',
+      status: campaign.editStatus,
+      information: campaignInformation(campaign),
+      ...changes,
     },
   });
 }
@@ -231,6 +250,22 @@ export async function listBeaches(params: { page: number; pageSize?: number; q?:
     beachSchema,
     await api(`/beaches${query({ page: params.page, pageSize: params.pageSize ?? 20, q: params.q })}`),
   );
+}
+
+export async function getBeach(id: string): Promise<Beach> {
+  return parse(beachSchema, unwrap(await api(`/beaches/${id}`)));
+}
+
+export async function createBeach(draft: BeachDraft): Promise<Beach> {
+  return parse(beachSchema, unwrap(await api('/beaches', { method: 'POST', body: draft })));
+}
+
+export async function updateBeach(id: string, draft: BeachDraft): Promise<Beach> {
+  return parse(beachSchema, unwrap(await api(`/beaches/${id}`, { method: 'PATCH', body: draft })));
+}
+
+export async function deleteBeach(id: string): Promise<void> {
+  await api(`/beaches/${id}`, { method: 'DELETE' });
 }
 
 export async function listWasteItems() {
