@@ -1,11 +1,13 @@
 import {
   infiniteQueryOptions,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+import { sortForPresence } from '@/lib/presence';
 import { listPending, removePending } from '@/lib/offlineStore';
 import { sendPending, submitCollection } from './pending';
 import * as services from './services';
@@ -19,6 +21,7 @@ export const keys = {
   profile: ['profile'] as const,
   campaigns: ['campaigns'] as const,
   publicMap: ['campaigns', 'map'] as const,
+  participating: ['campaigns', 'participating'] as const,
   campaign: (id: string) => ['campaigns', 'detail', id] as const,
   beaches: ['beaches'] as const,
   beach: (id: string) => ['beaches', 'detail', id] as const,
@@ -109,11 +112,38 @@ export function useCampaign(id: string, options: { refetchInterval?: (c: Campaig
 }
 
 // Campanhas em que o utilizador está inscrito, para escolher o QR de presença.
+const participatingOptions = queryOptions({
+  queryKey: keys.participating,
+  queryFn: () => services.listCampaigns({ page: 1, pageSize: 50, scope: 'participating' }),
+});
+
 export function useParticipatingCampaigns() {
-  return useQuery({
-    queryKey: [...keys.campaigns, 'participating'],
-    queryFn: () => services.listCampaigns({ page: 1, pageSize: 50, scope: 'participating' }),
-  });
+  return useQuery(participatingOptions);
+}
+
+const PRESENCE_READY_COUNT = 5;
+const PRESENCE_READY_STALE_MS = 5 * 60 * 1000;
+
+// Ter já no telemóvel o QR das inscrições mais próximas, para abrir na praia sem rede.
+// Sem ligação não faz nada: fica o que já estava guardado.
+export async function preparePresence(client: QueryClient): Promise<void> {
+  try {
+    const { items } = await client.fetchQuery({ ...participatingOptions, staleTime: PRESENCE_READY_STALE_MS, retry: false });
+    await Promise.all(
+      sortForPresence(items)
+        .slice(0, PRESENCE_READY_COUNT)
+        .map(({ id }) =>
+          client.prefetchQuery({
+            queryKey: keys.campaign(id),
+            queryFn: () => services.getCampaign(id),
+            staleTime: PRESENCE_READY_STALE_MS,
+            retry: false,
+          }),
+        ),
+    );
+  } catch {
+    // Tenta outra vez na próxima abertura ou inscrição.
+  }
 }
 
 // Dependem das inscrições e das recolhas, por isso atualizam com as campanhas.
@@ -200,7 +230,16 @@ export function useDeleteCampaign() {
   });
 }
 
-export const useEnroll = () => useCampaignMutation(services.enroll);
+export function useEnroll() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: services.enroll,
+    onSuccess: async () => {
+      await refreshCampaigns(client);
+      void preparePresence(client);
+    },
+  });
+}
 
 export const usePatchRegistration = () =>
   useCampaignMutation(
