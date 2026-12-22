@@ -2,6 +2,39 @@
 
 A app precisa da API e de uma base de dados MySQL, tudo no mesmo computador. Conta com uns 15 minutos na primeira vez.
 
+## Atalho: pedir ao Claude
+
+Se usas o Claude Code, abre-o na pasta onde queres o projeto e cola isto. Se preferires fazer à mão, segue os passos a partir do 1.
+
+```text
+Põe a app Mariva a correr neste computador, para eu a abrir no telemóvel com o Expo Go. Responde em português europeu.
+
+O projeto tem duas pastas, lado a lado:
+- api (branch main): https://github.com/tsiw-pw2/api.git
+- mobile (branch redesenho): https://github.com/tsiw-pw2/mobile.git
+
+Se ainda não existirem, clona-as. Depois lê mobile/COMO_RODAR.md até ao fim e segue os passos por essa ordem.
+
+Regras:
+- Antes de instalar, vê o que já tenho: Node 22 ou mais recente, pnpm e MySQL 8 a correr. Se faltar algum, diz-me qual e pergunta antes de o instalares.
+- Usa uma base de dados nova, chamada limpeza_praias_mobile. Se já existir uma com esse nome, para e pergunta-me. Não alteres nem apagues nenhuma outra.
+- O comando db:reset-test apaga tudo. Corre-o uma só vez, e só depois de confirmares que DB_NAME, em api/.env, é a base que acabaste de criar.
+- Se api/.env já existir, não o substituas: mostra-me só o que falta. Para a palavra-passe do MySQL, pede-me que a escreva eu no ficheiro.
+- Gera tu os dois textos aleatórios (JWT_SECRET e REFRESH_TOKEN_SECRET) diretamente no ficheiro, sem os mostrares.
+- Não alteres o código, não atualizes versões e não faças commits nem push.
+- Se a porta 3000 ou a 8081 estiver ocupada, diz-me por que programa e pergunta antes de o fechares.
+
+Deixa a API e o Expo a correr em segundo plano. Antes de dizeres que está pronto, confirma que:
+1. a API responde em http://IP-DO-COMPUTADOR:3000/campaigns/public-map, com o IP da rede Wi-Fi e não localhost;
+2. o Expo está a correr na porta 8081.
+
+No fim, diz-me:
+- o endereço exp://IP-DO-COMPUTADOR:8081 para abrir no Expo Go;
+- com que contas posso entrar e onde está a palavra-passe;
+- como parar tudo e como voltar a arrancar;
+- o que não conseguiste confirmar.
+```
+
 ## 1. O que instalar
 
 - **Node.js 22 ou mais recente**
