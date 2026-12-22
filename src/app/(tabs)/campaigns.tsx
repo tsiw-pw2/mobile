@@ -1,19 +1,22 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '@/components/Text';
+import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { keys, useAllBeaches, useCampaigns } from '@/api/queries';
 import type { CampaignScope } from '@/api/services';
 import type { CampaignListItem, CampaignStatusKey } from '@/api/types';
+import { MiniAwning } from '@/components/Awning';
+import { Screen } from '@/components/Screen';
+import { useTabBarSpace } from '@/components/TabBar';
+import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
-import { Badge, Card, Chip, EmptyState, ErrorState, InfoRow, ListItem, Loading, OfflineNotice } from '@/components/ui';
+import { Badge, Card, Chip, EmptyState, ErrorState, IconButton, Loading, OfflineNotice, SearchBar } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
 import { useDebounced } from '@/hooks/useDebounced';
-import { useHeaderAddButton } from '@/hooks/useHeaderAddButton';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import { DATE_FILTERS, dateFilterRange, type DateFilterKey } from '@/lib/dateFilters';
-import { CAMPAIGN_STATUSES, districtCodeFromLabel, districtLabel, DISTRICTS, statusInfo } from '@/lib/domain';
-import { colors, radius, spacing, tones } from '@/lib/theme';
+import { CAMPAIGN_STATUSES, canManage, compactDate, districtCodeFromLabel, districtLabel, DISTRICTS, plural, statusInfo } from '@/lib/domain';
+import { toIsoDay } from '@/lib/presence';
+import { colors, spacing, type } from '@/lib/theme';
 
 const ALL = 'all';
 // Versões curtas para o filtro caber numa linha.
@@ -29,6 +32,8 @@ const SCOPES: { key: CampaignScope; label: string }[] = [
 
 export default function CampaignsScreen() {
   const tray = useTray();
+  const { profile } = useAuth();
+  const tabBar = useTabBarSpace();
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState<CampaignScope>('all');
   const [status, setStatus] = useState<CampaignStatusKey | null>(null);
@@ -51,16 +56,11 @@ export default function CampaignsScreen() {
   useRefreshOnFocus([...keys.campaigns, 'list']);
   const filtered = q !== '' || status != null || scope !== 'all' || district != null || beachId != null || dates != null;
 
-  useHeaderAddButton('Nova campanha', '/campaign/new');
-
   function chooseStatus() {
     tray.choose({
-      title: 'Estado da campanha',
+      title: 'Estado',
       selected: status ?? ALL,
-      choices: [
-        { key: ALL, label: 'Todos os estados' },
-        ...CAMPAIGN_STATUSES.map((s) => ({ key: s.key, label: s.label, color: tones[s.tone].fg })),
-      ],
+      choices: [{ key: ALL, label: 'Todos os estados' }, ...CAMPAIGN_STATUSES.map((s) => ({ key: s.key, label: s.label }))],
       onSelect: (key) => setStatus(CAMPAIGN_STATUSES.find((s) => s.key === key)?.key ?? null),
     });
   }
@@ -89,18 +89,15 @@ export default function CampaignsScreen() {
     tray.choose({
       title: 'Praia',
       selected: beachId ?? ALL,
-      choices: [
-        { key: ALL, label: 'Todas as praias' },
-        // Pode haver praias com o mesmo nome: o concelho distingue-as.
-        ...options.map((b) => ({ key: b.id, label: `${b.name} · ${b.municipality}` })),
-      ],
+      // Pode haver praias com o mesmo nome: o concelho distingue-as.
+      choices: [{ key: ALL, label: 'Todas as praias' }, ...options.map((b) => ({ key: b.id, label: `${b.name}, ${b.municipality}` }))],
       onSelect: (key) => setBeachId(key === ALL ? null : key),
     });
   }
 
   function chooseDates() {
     tray.choose({
-      title: 'Data de início',
+      title: 'Data',
       selected: dates ?? ALL,
       choices: [{ key: ALL, label: 'Qualquer data' }, ...DATE_FILTERS],
       onSelect: (key) => setDates(DATE_FILTERS.find((d) => d.key === key)?.key ?? null),
@@ -108,106 +105,86 @@ export default function CampaignsScreen() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={styles.filters}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color={colors.muted} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Pesquisar campanhas"
-            accessibilityLabel="Pesquisar campanhas"
-            placeholderTextColor={colors.muted}
-            style={styles.searchInput}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-          />
-        </View>
-        <View style={styles.chips}>
-          {SCOPES.map((s) => (
-            <Chip key={s.key} label={s.label} selected={scope === s.key} onPress={() => setScope(s.key)} />
-          ))}
-          <View style={styles.statusFilter}>
-            <Chip label={status ? (SHORT_STATUS[status] ?? statusInfo(status).label) : 'Estado'} selected={status != null} onPress={chooseStatus} dropdown />
-          </View>
-        </View>
-        <View style={[styles.chips, styles.moreFilters]}>
-          <Chip label={district ? districtLabel(district) : 'Distrito'} selected={district != null} onPress={chooseDistrict} dropdown />
-          <Chip label={beach?.name ?? 'Praia'} selected={beachId != null} onPress={chooseBeach} dropdown />
-          <Chip label={DATE_FILTERS.find((d) => d.key === dates)?.label ?? 'Data'} selected={dates != null} onPress={chooseDates} dropdown />
-        </View>
+    <Screen
+      title="Campanhas"
+      leading="none"
+      fixed
+      right={canManage(profile) ? <IconButton icon="plus" label="Nova campanha" onPress={() => router.push('/campaign/new')} /> : undefined}
+    >
+      <View style={styles.search}>
+        <SearchBar value={search} onChangeText={setSearch} placeholder="Nome da campanha" />
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={styles.filters}>
+        {SCOPES.map((s) => (
+          <Chip key={s.key} label={s.label} selected={scope === s.key} onPress={() => setScope(s.key)} />
+        ))}
+        <Chip label={status ? (SHORT_STATUS[status] ?? statusInfo(status).label) : 'Estado'} selected={status != null} onPress={chooseStatus} dropdown />
+        <Chip label={DATE_FILTERS.find((d) => d.key === dates)?.label ?? 'Data'} selected={dates != null} onPress={chooseDates} dropdown />
+        <Chip label={district ? districtLabel(district) : 'Distrito'} selected={district != null} onPress={chooseDistrict} dropdown />
+        <Chip label={beach?.name ?? 'Praia'} selected={beachId != null} onPress={chooseBeach} dropdown />
+      </ScrollView>
 
-      {isPending ? (
-        <Loading />
-      ) : !data ? (
-        <ErrorState error={error} onRetry={() => void refetch()} />
+      {!data ? (
+        isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <FlatList
           data={data.items}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: tabBar + spacing.xl }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           onEndReachedThreshold={0.4}
           onEndReached={() => {
             if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
           }}
           ListHeaderComponent={
-            <>
-              <OfflineNotice />
-              <Text style={styles.count}>{data.total} campanhas</Text>
-            </>
+            data.items.length > 0 ? (
+              <View style={{ gap: spacing.md }}>
+                <OfflineNotice />
+                <Text style={styles.soft}>{plural(data.total, 'campanha', 'campanhas')}</Text>
+              </View>
+            ) : undefined
           }
           ListEmptyComponent={
             filtered ? (
-              <EmptyState icon="search-outline" title="Sem resultados" message="Experimenta mudar os filtros." />
+              <EmptyState title="Nada com esses filtros" message="Experimenta mudar os filtros ou o nome." />
             ) : (
-              <EmptyState icon="calendar-outline" title="Ainda não há campanhas" message="Volta mais tarde para veres novas limpezas de praia." />
+              <EmptyState title="Ainda não há campanhas" message="Quando houver limpezas marcadas, aparecem aqui." />
             )
           }
           ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
-          renderItem={({ item, index }) => (
-            <ListItem index={index}>
-              <CampaignCard item={item} />
-            </ListItem>
-          )}
+          renderItem={({ item }) => <CampaignCard item={item} />}
         />
       )}
-    </View>
+    </Screen>
   );
 }
 
 function CampaignCard({ item }: { item: CampaignListItem }) {
   const status = statusInfo(item.statusKey);
-  const dates = item.startDate === item.endDate ? item.startDate : `${item.startDate} – ${item.endDate}`;
+  const [start, end] = [toIsoDay(item.startDate), toIsoDay(item.endDate)];
   return (
-    <Card onPress={() => router.push(`/campaign/${item.id}`)}>
-      <Badge label={status.label} tone={status.tone} />
-      <Text style={styles.cardTitle}>{item.title}</Text>
-      <InfoRow icon="calendar-outline" text={dates} />
-      <InfoRow icon="location-outline" text={`${item.beach} · ${item.municipality}`} />
+    <Card onPress={() => router.push(`/campaign/${item.id}`)} label={`${item.title}, ${compactDate(start)}, ${status.label}`} style={styles.card}>
+      <MiniAwning name={item.beach.split(', ')[0]} size={48} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={type.bodyMedium} numberOfLines={2}>
+          {item.title}
+        </Text>
+        <Text style={styles.soft}>{start === end ? compactDate(start) : `${compactDate(start)} a ${compactDate(end)}`}</Text>
+        <Text style={styles.soft} numberOfLines={1}>
+          {item.beach}
+        </Text>
+        <Badge label={status.label} tone={status.tone} style={{ alignSelf: 'flex-start', marginTop: spacing.xs }} />
+      </View>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  filters: { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, paddingTop: spacing.md },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.background,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchInput: { flex: 1, paddingVertical: 10, fontSize: 16, color: colors.text },
-  chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
-  moreFilters: { paddingTop: 0, flexWrap: 'wrap' },
-  statusFilter: { flex: 1, alignItems: 'flex-end' },
-  list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
-  count: { color: colors.muted, fontSize: 13 },
-  cardTitle: { fontSize: 17, fontWeight: '600', color: colors.text, marginTop: spacing.sm, marginBottom: 2 },
+  search: { flexDirection: 'row', paddingHorizontal: spacing.lg },
+  filters: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  list: { flexGrow: 1, gap: spacing.sm, paddingHorizontal: spacing.lg },
+  card: { flexDirection: 'row', gap: spacing.lg },
+  soft: { ...type.small, color: colors.textSoft },
 });

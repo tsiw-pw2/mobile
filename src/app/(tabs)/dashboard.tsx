@@ -1,152 +1,151 @@
 import { router } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { AnimatedNumber } from '@/components/AnimatedNumber';
+import { useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { keys, useAttention } from '@/api/queries';
+import type { Attention } from '@/api/types';
+import { StripeChart } from '@/components/Awning';
+import { Icon, type IconName } from '@/components/Icon';
+import { Screen } from '@/components/Screen';
+import { useTabBarSpace } from '@/components/TabBar';
 import { Text } from '@/components/Text';
-import { keys, useDashboard } from '@/api/queries';
-import type { KeyValueRow } from '@/api/types';
-import { Button, Card, ErrorState, Loading, OfflineNotice, SectionTitle } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, isOffline, Loading, OfflineNotice } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
-import { formatKg } from '@/lib/domain';
-import { colors, palette, radius, shadows, spacing } from '@/lib/theme';
+import { dayMonth, firstName, formatKg, plural } from '@/lib/domain';
+import { colors, palette, radius, spacing, type } from '@/lib/theme';
+import { formatNumber, wasteStripes } from '@/lib/waste';
 
+const things = (count: number) => `${plural(count, 'coisa', 'coisas')} à tua espera`;
+const taskCount = (a: Attention) => Number(a.organizerRequests.total > 0) + Number(a.withoutWaste.length > 0) + Number(a.full.length > 0);
+
+// O que precisa do administrador; os totais da Mariva ficam a um toque.
 export default function DashboardScreen() {
-  const { data, error, isPending, refetch } = useDashboard();
+  const { profile } = useAuth();
+  const tabBar = useTabBarSpace();
+  const [showTotals, setShowTotals] = useState(false);
+  const { data, error, isPending, refetch } = useAttention();
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
-  useRefreshOnFocus(keys.dashboard);
+  useRefreshOnFocus(keys.admin);
+  const hello = `Olá, ${firstName(profile?.name ?? '')}`;
 
-  if (isPending) return <Loading />;
-  if (!data) return <ErrorState error={error} onRetry={() => void refetch()} />;
+  if (!data) {
+    if (isPending) return <Screen leading="none"><Loading /></Screen>;
+    return (
+      <Screen title={isOffline(error) ? 'Não há ligação' : 'Resumo'} eyebrow={hello} leading="none" bottomSpace={tabBar}>
+        {isOffline(error) ? (
+          <EmptyState mood="sad" title="Não conseguimos ver o que há para tratar" message="Precisas de internet para aprovar pedidos." action={{ title: 'Tentar outra vez', onPress: () => void refetch() }} />
+        ) : (
+          <ErrorState error={error} onRetry={() => void refetch()} />
+        )}
+      </Screen>
+    );
+  }
 
-  const maxWeight = Math.max(1, ...data.monthlyTrend.map((p) => p.weightKg));
+  const count = taskCount(data);
+  if (showTotals) return <Totals totals={data.totals} tasks={count} onTasks={() => setShowTotals(false)} />;
 
+  const { organizerRequests, withoutWaste, full } = data;
+  const [firstGroup] = organizerRequests.groupNames;
+  const others = organizerRequests.total - 1;
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
+    <Screen
+      title={count > 0 ? things(count) : 'Está tudo tratado'}
+      eyebrow={hello}
+      leading="none"
+      bottomSpace={tabBar}
+      contentStyle={{ gap: spacing.md }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <OfflineNotice />
-      <View style={styles.metrics}>
-        <Metric value={data.metrics.campaignCount} label="Campanhas" />
-        <Metric value={data.metrics.beachCount} label="Praias" />
-        <Metric value={data.metrics.userCount} label="Utilizadores" />
+      {organizerRequests.total > 0 ? (
+        <Task
+          color={palette.sun}
+          icon="flag"
+          title={plural(organizerRequests.total, 'pedido para organizar', 'pedidos para organizar')}
+          text={others > 0 ? `${firstGroup} e mais ${others === 1 ? 'um' : others}` : firstGroup}
+          button="Ver pedidos"
+          onPress={() => router.push('/requests')}
+        />
+      ) : null}
+      {withoutWaste.length > 0 ? (
+        <Task
+          color={palette.sky}
+          icon="package"
+          title={plural(withoutWaste.length, 'limpeza sem resíduos', 'limpezas sem resíduos')}
+          text={`${withoutWaste[0].title}, ${dayMonth(withoutWaste[0].startDate)}`}
+          button="Abrir"
+          onPress={() => router.push(`/campaign/${withoutWaste[0].id}`)}
+        />
+      ) : null}
+      {full.length > 0 ? (
+        <Task
+          color={palette.green}
+          icon="users"
+          title={plural(full.length, 'limpeza lotada', 'limpezas lotadas')}
+          text={`${full[0].title}, ${dayMonth(full[0].startDate)}`}
+          button="Abrir"
+          onPress={() => router.push(`/campaign/${full[0].id}`)}
+        />
+      ) : null}
+      {count === 0 ? <EmptyState mood="happy" title="Não há nada à tua espera" message="Quando houver pedidos ou limpezas sem resíduos, aparecem aqui." /> : null}
+      <Button title="Ver os números da Mariva" variant="secondary" onPress={() => setShowTotals(true)} />
+    </Screen>
+  );
+}
+
+type TaskProps = { color: string; icon: IconName; title: string; text?: string; button: string; onPress: () => void };
+
+function Task({ color, icon, title, text, button, onPress }: TaskProps) {
+  return (
+    <Card color={color} style={styles.task}>
+      <View style={styles.row}>
+        <View style={{ flex: 1, gap: spacing.xs }}>
+          <Text style={type.subheading}>{title}</Text>
+          <Text style={type.small}>{text}</Text>
+        </View>
+        <Icon name={icon} />
       </View>
+      <Button title={button} onPress={onPress} style={{ alignSelf: 'flex-start', minWidth: 144 }} />
+    </Card>
+  );
+}
 
-      {data.nextCampaignRows.length > 0 ? (
-        <>
-          <SectionTitle>Próxima campanha</SectionTitle>
-          <Card>
-            <KeyValues rows={data.nextCampaignRows} />
-            {data.nextCampaignId ? (
-              <Button
-                title="Abrir campanha"
-                small
-                variant="secondary"
-                onPress={() => router.push(`/campaign/${data.nextCampaignId}`)}
-                style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}
-              />
-            ) : null}
-          </Card>
-        </>
-      ) : null}
-
-      <SectionTitle>Estatísticas de limpeza</SectionTitle>
-      <Card>
-        <KeyValues rows={data.cleaningStatsRows} />
-      </Card>
-
-      {data.monthlyTrend.length > 0 ? (
-        <>
-          <SectionTitle>Resíduos recolhidos por mês</SectionTitle>
-          <Card>
-            <View style={styles.chart}>
-              {data.monthlyTrend.map((p) => (
-                <View key={p.month} style={styles.barCol}>
-                  <Text style={styles.barValue}>{Math.round(p.weightKg)}</Text>
-                  <View style={[styles.bar, { height: Math.max(4, (p.weightKg / maxWeight) * 120) }]} />
-                  <Text style={styles.barLabel} numberOfLines={1}>
-                    {monthLabel(p.month)}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            <Text style={styles.chartNote}>Peso (kg) por mês</Text>
-          </Card>
-        </>
-      ) : null}
-
-      {data.topBeaches.length > 0 ? (
-        <>
-          <SectionTitle>Praias com mais recolhas</SectionTitle>
-          <Card>
-            {data.topBeaches.map((b, i) => (
-              <View key={b.beachId} style={styles.kvRow}>
-                <Text style={styles.kvLabel}>
-                  {i + 1}. {b.name}
-                </Text>
-                <Text style={styles.kvValue}>
-                  {b.collectionsCount} · {formatKg(b.weightKg)}
-                </Text>
-              </View>
-            ))}
-          </Card>
-        </>
-      ) : null}
-
-      {data.wasteByTypeRows.length > 0 ? (
-        <>
-          <SectionTitle>Resíduos por tipo</SectionTitle>
-          <Card>
-            <KeyValues rows={data.wasteByTypeRows} />
-          </Card>
-        </>
-      ) : null}
+// O toldo da Mariva: tudo o que já se recolheu.
+function Totals({ totals, tasks, onTasks }: { totals: Attention['totals']; tasks: number; onTasks: () => void }) {
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const tabBar = useTabBarSpace();
+  const stripes = wasteStripes(totals.wasteByType);
+  return (
+    <ScrollView style={{ backgroundColor: colors.background }} contentInsetAdjustmentBehavior="never" contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar + spacing.xl }}>
+      {stripes.length > 0 ? <StripeChart stripes={stripes} height={height * 0.46} /> : <View style={{ height: insets.top + spacing.xxl }} />}
+      <View style={styles.totals}>
+        <Text style={[type.number, { textAlign: 'center' }]}>{formatKg(totals.totalImpactWeightKg)}</Text>
+        <Card style={styles.figures}>
+          <Figure value={totals.campaignCount} label="campanhas" />
+          <Figure value={totals.userCount} label="pessoas" />
+          <Figure value={totals.beachCount} label="praias" />
+        </Card>
+        <Button title={tasks > 0 ? things(tasks) : 'Voltar ao resumo'} onPress={onTasks} />
+        <Button title="Ver tudo ao pormenor" variant="ghost" onPress={() => router.push('/numbers')} />
+      </View>
     </ScrollView>
   );
 }
 
-const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-
-// A API devolve o mês como "AAAA-MM".
-function monthLabel(key: string): string {
-  const m = Number(key.slice(5, 7));
-  return MONTHS[m - 1] ?? key;
-}
-
-function Metric({ value, label }: { value: number; label: string }) {
+function Figure({ value, label }: { value: number; label: string }) {
   return (
-    <View style={styles.metric}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <AnimatedNumber value={value} style={styles.metricValue} />
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <Text style={type.label}>{formatNumber(value)}</Text>
+      <Text style={[type.small, { color: colors.textSoft }]}>{label}</Text>
     </View>
   );
 }
 
-function KeyValues({ rows }: { rows: KeyValueRow[] }) {
-  return (
-    <>
-      {rows.map((r) => (
-        <View key={r.label} style={styles.kvRow}>
-          <Text style={styles.kvLabel}>{r.label}</Text>
-          <Text style={styles.kvValue}>{r.value}</Text>
-        </View>
-      ))}
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, paddingBottom: 48 },
-  metrics: { flexDirection: 'row', gap: spacing.sm },
-  metric: { flex: 1, backgroundColor: palette.white, borderRadius: radius.md, boxShadow: shadows.card, padding: spacing.md },
-  metricLabel: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: palette.neutral500 },
-  metricValue: { fontSize: 26, lineHeight: 34, fontWeight: '500', color: palette.neutral950, fontVariant: ['tabular-nums'] },
-  kvRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: 6 },
-  kvLabel: { color: colors.textSoft, flexShrink: 1 },
-  kvValue: { color: colors.text, fontWeight: '600', textAlign: 'right', flexShrink: 1 },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 160 },
-  barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  bar: { width: '70%', backgroundColor: palette.neutral800, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
-  barValue: { fontSize: 10, color: colors.muted, marginBottom: 2 },
-  barLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
-  chartNote: { fontSize: 12, color: colors.muted, marginTop: spacing.sm, textAlign: 'center' },
+  task: { gap: spacing.xl, padding: 20, borderRadius: radius.card },
+  row: { flexDirection: 'row', gap: spacing.md },
+  totals: { flexGrow: 1, justifyContent: 'flex-end', gap: spacing.md, padding: spacing.lg, paddingTop: spacing.xl },
+  figures: { flexDirection: 'row', paddingVertical: 20, borderRadius: radius.card },
 });

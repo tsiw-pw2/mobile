@@ -1,119 +1,332 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import * as Location from 'expo-location';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useRef, useState } from 'react';
+import { FlatList, Linking, RefreshControl, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { keys, useParticipatingCampaigns, usePublicMap } from '@/api/queries';
+import type { MapBeach, MapPin } from '@/api/types';
+import { MiniAwning } from '@/components/Awning';
+import CampaignMap, { type MapHandle } from '@/components/CampaignMap';
+import { CampaignSheet } from '@/components/CampaignSheet';
+import { DayCard } from '@/components/DayCard';
+import { Icon, type IconName } from '@/components/Icon';
+import { PressableScale } from '@/components/PressableScale';
+import { useTabBarSpace } from '@/components/TabBar';
 import { Text } from '@/components/Text';
-import { keys, usePublicMap } from '@/api/queries';
-import CampaignMap from '@/components/CampaignMap';
-import { Badge, Button, Card, ErrorState, InfoRow, Loading, OfflineNotice } from '@/components/ui';
+import { useTray } from '@/components/Tray';
+import { Badge, Button, Card, EmptyState, IconButton, isOffline, OfflineNotice, SearchBar } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { useRefreshOnFocus } from '@/hooks/useRefresh';
+import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
 import { openLogin } from '@/lib/authRedirect';
-import { formatDate, statusInfo } from '@/lib/domain';
-import { SPRING_SNAPPY } from '@/lib/motion';
-import { colors, spacing } from '@/lib/theme';
+import { canManage, errorMessage, freePlaces, placeLabel, plural, shortBeach, shortDay, vacanciesBadge } from '@/lib/domain';
+import { openDirections } from '@/lib/share';
+import { colors, CONTROL_HEIGHT, palette, radius, shadows, spacing, type } from '@/lib/theme';
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 export default function MapScreen() {
   const { profile } = useAuth();
   const signedIn = profile != null;
+  const manages = canManage(profile);
+  const insets = useSafeAreaInsets();
+  const tabBar = useTabBarSpace();
+  const tray = useTray();
+  // A lista abre também a partir de outros ecrãs ("Ver outras limpezas").
+  const listView = useLocalSearchParams<{ view?: string }>().view === 'list';
   const { data: map, error, isPending, refetch } = usePublicMap();
+  const mine = useParticipatingCampaigns({ enabled: signedIn }).data?.items;
+  const mapRef = useRef<MapHandle>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [showsUser, setShowsUser] = useState(false);
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
   useRefreshOnFocus(keys.publicMap);
+  useRefreshOnFocus(keys.participating);
 
-  if (isPending) return <Loading />;
-  if (!map) return <ErrorState error={error} onRetry={() => void refetch()} />;
+  const pins = useMemo(() => map?.pins ?? [], [map]);
+  const beaches = useMemo(() => (map ? [...map.pins, ...map.beaches] : []), [map]);
+  const active = useMemo(() => new Set(pins.map((p) => p.beachId)), [pins]);
+  const enrolledCampaigns = useMemo(() => new Set(mine?.map((c) => c.id)), [mine]);
+  const enrolled = useMemo(
+    () => new Set(pins.filter((p) => enrolledCampaigns.has(p.campaignId)).map((p) => p.beachId)),
+    [pins, enrolledCampaigns],
+  );
 
-  // Sem escolha (ou se a praia escolhida saiu do mapa), mostramos a primeira.
-  const { pins, beaches } = map;
-  const idleBeach = beaches.find((b) => b.beachId === selectedId) ?? null;
-  const selected = idleBeach ? null : (pins.find((p) => p.beachId === selectedId) ?? pins[0] ?? null);
-  const status = selected ? statusInfo(selected.status) : null;
-  const place = selected ?? idleBeach;
-  const location = place ? [place.municipality, place.district].filter(Boolean).join(', ') : '';
+  const pin = pins.find((p) => p.beachId === selectedId) ?? null;
+  const idle = map?.beaches.find((b) => b.beachId === selectedId) ?? null;
+  const bottom = signedIn ? tabBar + spacing.md : Math.max(insets.bottom, spacing.lg);
+
+  function selectBeach(beachId: string | null, { move = false } = {}) {
+    setSelectedId(beachId);
+    setOpenId(null);
+    const beach = beaches.find((b) => b.beachId === beachId);
+    if (beach && move) mapRef.current?.moveTo(Number(beach.latitude), Number(beach.longitude));
+  }
+
+  function openFromList(item: MapBeach | MapPin, { sheet = false } = {}) {
+    setSearching(false);
+    setSearch('');
+    router.setParams({ view: undefined });
+    selectBeach(item.beachId, { move: true });
+    if (sheet && 'campaignId' in item) setOpenId(item.campaignId);
+  }
+
+  async function locate() {
+    const { granted, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+    if (!granted) {
+      const open = await tray.ask({
+        title: 'Sem acesso à localização',
+        message: 'Sem ela não conseguimos mostrar as praias à tua volta. Podes sempre procurar pelo nome da praia ou do concelho.',
+        confirmLabel: canAskAgain ? 'Percebi' : 'Abrir definições',
+      });
+      if (open && !canAskAgain) void Linking.openSettings();
+      return;
+    }
+    setShowsUser(true);
+    try {
+      const { coords } = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync());
+      mapRef.current?.moveTo(coords.latitude, coords.longitude, 0.5);
+    } catch {
+      void tray.warn({ title: 'Não te encontrámos', message: 'Confirma que a localização do telemóvel está ligada.' });
+    }
+  }
+
+  const results = useMemo(() => {
+    const q = plain(search.trim());
+    return beaches
+      .filter((b) => !q || plain(`${b.beachName} ${b.municipality ?? ''} ${b.district ?? ''}`).includes(q))
+      .sort((a, b) => Number(active.has(b.beachId)) - Number(active.has(a.beachId)) || a.beachName.localeCompare(b.beachName, 'pt'));
+  }, [beaches, active, search]);
+
+  // Uma campanha em várias praias aparece uma vez na lista.
+  const campaigns = useMemo(
+    () => [...new Map(pins.map((p) => [p.campaignId, p])).values()].sort((a, b) => a.startDate.localeCompare(b.startDate)),
+    [pins],
+  );
+
+  const searchRow = (
+    <View style={styles.searchRow}>
+      <SearchBar value={search} onChangeText={setSearch} placeholder="Praia ou concelho" autoFocus={searching} onFocus={() => setSearching(true)} />
+      {searching ? (
+        <IconButton icon="chevron-down" label="Fechar pesquisa" size={CONTROL_HEIGHT} elevated onPress={() => setSearching(false)} />
+      ) : (
+        <IconButton
+          icon={listView ? 'map' : 'list'}
+          label={listView ? 'Ver no mapa' : 'Ver em lista'}
+          size={CONTROL_HEIGHT}
+          elevated
+          onPress={() => router.setParams({ view: listView ? undefined : 'list' })}
+        />
+      )}
+    </View>
+  );
+
+  const signIn = signedIn ? null : <Button title="Entrar" small onPress={() => openLogin()} />;
+
+  if (searching) {
+    return (
+      <KeyboardAvoidingView behavior="padding" style={[styles.page, { paddingTop: insets.top + spacing.sm }]}>
+        <FlatList
+          data={results}
+          keyExtractor={(b) => b.beachId}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={<EmptyState title="Nenhuma praia encontrada" message="Experimenta outro nome ou concelho." />}
+          renderItem={({ item }) => <BeachResult beach={item} count={'campaignsCount' in item ? (item as MapPin).campaignsCount : 0} onPress={() => openFromList(item)} />}
+        />
+        <View style={{ padding: spacing.lg, paddingBottom: spacing.md }}>{searchRow}</View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  if (listView) {
+    return (
+      <View style={[styles.page, { paddingTop: insets.top + spacing.sm }]}>
+        <View style={styles.listHeader}>
+          <Text style={type.title} accessibilityRole="header">
+            Limpezas
+          </Text>
+          {signIn}
+        </View>
+        <FlatList
+          data={campaigns}
+          keyExtractor={(p) => p.campaignId}
+          contentContainerStyle={[styles.list, { paddingBottom: bottom + CONTROL_HEIGHT + spacing.xl }]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          ListHeaderComponent={<OfflineNotice />}
+          ListEmptyComponent={
+            error && !map ? (
+              <EmptyState mood="sad" title="Sem ligação" message="Não conseguimos mostrar as limpezas." action={{ title: 'Tentar outra vez', onPress: () => void refetch() }} />
+            ) : (
+              <EmptyState title="Ainda não há limpezas marcadas" message="Volta em breve ou explora as praias." />
+            )
+          }
+          renderItem={({ item }) => <CampaignItem pin={item} enrolled={enrolledCampaigns.has(item.campaignId)} onPress={() => openFromList(item, { sheet: true })} />}
+        />
+        <View style={[styles.bottom, { bottom }]}>{searchRow}</View>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1 }}>
-      <CampaignMap pins={pins} beaches={beaches} selectedId={place?.beachId ?? null} onSelect={setSelectedId} />
+      <CampaignMap ref={mapRef} beaches={beaches} active={active} enrolled={enrolled} selectedId={selectedId} showsUser={showsUser} onSelect={selectBeach} />
 
-      <View style={styles.overlay} pointerEvents="box-none">
-        <View style={styles.counter}>
-          <Text style={styles.counterText}>
-            {pins.length} {pins.length === 1 ? 'praia com campanha ativa' : 'praias com campanhas ativas'}
-          </Text>
-          <OfflineNotice />
+      <View style={[styles.top, { top: insets.top + spacing.sm }]} pointerEvents="box-none">
+        {selectedId ? <IconButton icon="chevron-left" label="Voltar ao mapa todo" elevated onPress={() => selectBeach(null)} /> : <View />}
+        <View style={{ gap: spacing.sm }}>
+          {signIn}
+          {manages ? <IconButton icon="plus" label="Nova praia" elevated onPress={() => router.push('/beach/new')} /> : null}
         </View>
+      </View>
 
-        {selected && status ? (
-          // A chave muda com a praia: o cartão novo sobe com uma mola.
-          <Animated.View
-            key={selected.beachId}
-            entering={FadeInDown.springify().damping(SPRING_SNAPPY.damping).stiffness(SPRING_SNAPPY.stiffness)}
-          >
-            <Card style={styles.sheet}>
-              <Badge label={status.label} tone={status.tone} />
-              <Text style={styles.title}>{selected.title}</Text>
-              <InfoRow icon="location-outline" text={`${selected.beachName}${location ? ` · ${location}` : ''}`} />
-              <InfoRow
-                icon="calendar-outline"
-                text={
-                  selected.startDate === selected.endDate
-                    ? formatDate(selected.startDate)
-                    : `${formatDate(selected.startDate)} – ${formatDate(selected.endDate)}`
-                }
-              />
-              {signedIn ? (
-                <Button
-                  title="Ver campanha"
-                  icon="arrow-forward"
-                  onPress={() => router.push(`/campaign/${selected.campaignId}`)}
-                  style={{ marginTop: spacing.md }}
-                />
-              ) : (
-                <>
-                  {/* Sem sessão: inscrever-se leva ao login e, depois de entrar, abre a campanha. */}
-                  <Button
-                    title="Inscrever-me"
-                    icon="hand-left-outline"
-                    onPress={() => openLogin(`/campaign/${selected.campaignId}`)}
-                    style={{ marginTop: spacing.md }}
-                  />
-                  <Text style={styles.hint}>Entra na tua conta para te inscreveres nesta campanha.</Text>
-                </>
-              )}
-            </Card>
-          </Animated.View>
-        ) : idleBeach ? (
-          <Card style={styles.sheet}>
-            <Text style={styles.title}>{idleBeach.beachName}</Text>
-            {location ? <InfoRow icon="location-outline" text={location} /> : null}
-            <Text style={{ color: colors.textSoft }}>Sem campanhas ativas nesta praia.</Text>
-          </Card>
+      <View style={[styles.bottom, { bottom }]} pointerEvents="box-none">
+        <IconButton icon="navigation" label="Ir para a minha localização" elevated onPress={() => void locate()} style={{ alignSelf: 'flex-end' }} />
+        <OfflineNotice />
+        {isPending ? (
+          <StatusCard icon="clock" title="A procurar limpezas..." text="Só um momento." />
+        ) : !map ? (
+          <StatusCard icon="wifi-off" title={isOffline(error) ? 'Sem ligação' : 'Algo correu mal'} text={isOffline(error) ? 'Não conseguimos mostrar as praias.' : errorMessage(error)}>
+            <Button title="Tentar outra vez" variant="secondary" small onPress={() => void refetch()} style={{ alignSelf: 'flex-start' }} />
+          </StatusCard>
+        ) : pin ? (
+          <PinBar pin={pin} enrolled={enrolledCampaigns.has(pin.campaignId)} onPress={() => setOpenId(pin.campaignId)} />
+        ) : idle ? (
+          <IdleBeachCard beach={idle} manages={manages} />
         ) : (
-          <Card style={styles.sheet}>
-            <Text style={styles.title}>Sem campanhas ativas</Text>
-            <Text style={{ color: colors.textSoft }}>Volta mais tarde para veres novas limpezas de praia.</Text>
-          </Card>
+          <>
+            {pins.length === 0 ? <StatusCard icon="calendar" title="Ainda não há limpezas marcadas" text="Volta em breve ou explora as praias." /> : null}
+            <DayCard pins={pins} onSelectBeach={(id) => selectBeach(id, { move: true })} />
+          </>
         )}
+        {searchRow}
+      </View>
+
+      {pin && openId ? (
+        <CampaignSheet
+          key={pin.beachId}
+          pin={pin}
+          campaignId={openId}
+          registered={enrolledCampaigns.has(openId)}
+          onOpenCampaign={setOpenId}
+          onClose={() => setOpenId(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function BeachResult({ beach, count, onPress }: { beach: MapBeach; count: number; onPress: () => void }) {
+  return (
+    <Card onPress={onPress} label={beach.beachName} style={styles.row}>
+      <MiniAwning name={beach.beachName} size={44} />
+      <View style={{ flex: 1 }}>
+        <Text style={type.bodyMedium}>{beach.beachName}</Text>
+        <Text style={styles.soft}>{placeLabel(beach)}</Text>
+      </View>
+      <Text style={[type.smallMedium, { color: count > 0 ? colors.link : colors.textSoft }]}>{count > 0 ? plural(count, 'limpeza', 'limpezas') : 'Sem limpezas'}</Text>
+    </Card>
+  );
+}
+
+function CampaignItem({ pin, enrolled, onPress }: { pin: MapPin; enrolled: boolean; onPress: () => void }) {
+  const badge = enrolled ? { label: 'Inscrito', tone: 'green' as const } : vacanciesBadge(pin);
+  return (
+    <Card onPress={onPress} label={pin.title} style={[styles.row, { alignItems: 'flex-start' }]}>
+      <MiniAwning name={pin.beachName} size={64} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[type.smallMedium, { color: colors.link }]}>{[shortDay(pin.startDate), pin.meetingTime].filter(Boolean).join(', ')}</Text>
+        <Text style={type.label}>{pin.title}</Text>
+        <Text style={styles.soft}>
+          {pin.beachName}, {placeLabel(pin)}
+        </Text>
+        <Badge {...badge} style={{ marginTop: spacing.xs }} />
+      </View>
+    </Card>
+  );
+}
+
+function PinBar({ pin, enrolled, onPress }: { pin: MapPin; enrolled: boolean; onPress: () => void }) {
+  const free = freePlaces(pin);
+  const detail = enrolled ? pin.meetingTime : free == null ? pin.meetingTime : free === 0 ? 'lotada' : plural(free, 'vaga', 'vagas');
+  return (
+    <PressableScale onPress={onPress} pressedScale={0.98} accessibilityRole="button" accessibilityLabel={`${pin.title}. Ver a limpeza`} style={styles.bar}>
+      <MiniAwning name={pin.beachName} size={34} />
+      <View style={{ flex: 1 }}>
+        <Text style={type.bodyMedium} numberOfLines={1}>
+          {shortBeach(pin.beachName)}
+        </Text>
+        <Text style={styles.soft}>{[shortDay(pin.startDate), detail].filter(Boolean).join(', ')}</Text>
+      </View>
+      {enrolled ? (
+        <Badge label="Inscrito" tone="green" />
+      ) : (
+        <View style={styles.go}>
+          <Icon name="chevron-right" size={20} color={palette.white} />
+        </View>
+      )}
+    </PressableScale>
+  );
+}
+
+function IdleBeachCard({ beach, manages }: { beach: MapBeach; manages: boolean }) {
+  return (
+    <View style={styles.floating}>
+      <View style={styles.row}>
+        <MiniAwning name={beach.beachName} size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={type.label}>{beach.beachName}</Text>
+          <Text style={styles.soft}>{placeLabel(beach)}</Text>
+        </View>
+        {manages ? <IconButton icon="pencil" label={`Editar ${beach.beachName}`} onPress={() => router.push(`/beach/${beach.beachId}`)} /> : null}
+        <IconButton icon="navigation" label="Como chegar" onPress={() => void openDirections(beach)} />
+      </View>
+      {manages ? (
+        <Button title="Criar limpeza aqui" onPress={() => router.push({ pathname: '/campaign/new', params: { beach: beach.beachId } })} />
+      ) : (
+        <Text style={type.small}>Ainda não há limpezas marcadas nesta praia.</Text>
+      )}
+    </View>
+  );
+}
+
+function StatusCard({ icon, title, text, children }: { icon: IconName; title: string; text: string; children?: React.ReactNode }) {
+  return (
+    <View style={[styles.floating, { flexDirection: 'row' }]}>
+      <Icon name={icon} size={22} />
+      <View style={{ flex: 1, gap: 2 }} accessibilityLiveRegion="polite">
+        <Text style={type.bodyMedium}>{title}</Text>
+        <Text style={styles.soft}>{text}</Text>
+        {children ? <View style={{ marginTop: spacing.md }}>{children}</View> : null}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFill, justifyContent: 'space-between', padding: spacing.lg },
-  counter: {
-    alignSelf: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 999,
-    paddingHorizontal: spacing.lg,
+  page: { flex: 1, backgroundColor: palette.white },
+  top: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  bottom: { position: 'absolute', left: spacing.lg, right: spacing.lg, gap: spacing.md },
+  searchRow: { flexDirection: 'row', gap: spacing.sm },
+  listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  list: { flexGrow: 1, gap: spacing.sm, paddingHorizontal: spacing.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  soft: { ...type.small, color: colors.textSoft },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 72,
+    paddingLeft: spacing.xl,
+    paddingRight: spacing.lg,
     paddingVertical: spacing.sm,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 3,
+    borderRadius: 36,
+    backgroundColor: palette.white,
+    boxShadow: shadows.elevated,
   },
-  counterText: { color: colors.text, fontWeight: '600' },
-  sheet: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, elevation: 4, gap: 2 },
-  hint: { fontSize: 13, color: colors.textSoft, textAlign: 'center', marginTop: spacing.sm },
-  title: { fontSize: 18, fontWeight: '600', color: colors.text, marginTop: spacing.sm, marginBottom: 2 },
+  go: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.neutral900 },
+  floating: { gap: spacing.lg, padding: spacing.lg, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: palette.white, boxShadow: shadows.elevated },
 });

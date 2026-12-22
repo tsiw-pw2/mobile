@@ -1,13 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { router } from 'expo-router';
 import { useForm } from 'react-hook-form';
-import { StyleSheet } from 'react-native';
 import { useChangePassword } from '@/api/queries';
-import { FormError, FormField, FormScroll } from '@/components/form';
+import { FormError, FormField } from '@/components/form';
+import { goBack, Screen } from '@/components/Screen';
 import { useTray } from '@/components/Tray';
 import { Button } from '@/components/ui';
 import { passwordForm, showServerError } from '@/lib/forms';
-import { colors, spacing } from '@/lib/theme';
 
 export default function ChangePasswordScreen() {
   const tray = useTray();
@@ -24,21 +22,15 @@ export default function ChangePasswordScreen() {
       return showServerError(e, values, setError);
     }
     await tray.success({ title: 'Palavra-passe alterada' });
-    router.back();
+    goBack();
   });
 
   return (
-    <FormScroll contentContainerStyle={styles.container}>
+    <Screen title="Alterar palavra-passe" form footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} />}>
       <FormField control={control} name="current" label="Palavra-passe atual" secureTextEntry autoComplete="current-password" />
-      <FormField control={control} name="next" label="Nova palavra-passe" secureTextEntry autoComplete="new-password" hint="Mínimo de 8 caracteres." />
-      <FormField control={control} name="confirm" label="Confirmar nova palavra-passe" secureTextEntry />
-      <FormError style={styles.error}>{formState.errors.root?.message}</FormError>
-      <Button title="Alterar palavra-passe" onPress={save} loading={formState.isSubmitting} />
-    </FormScroll>
+      <FormField control={control} name="next" label="Nova palavra-passe" secureTextEntry autoComplete="new-password" placeholder="Pelo menos 8 caracteres" />
+      <FormField control={control} name="confirm" label="Repete a nova palavra-passe" secureTextEntry autoComplete="new-password" placeholder="Escreve outra vez" />
+      <FormError>{formState.errors.root?.message}</FormError>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { padding: spacing.xl },
-  error: { color: colors.danger, marginBottom: spacing.md, textAlign: 'center' },
-});

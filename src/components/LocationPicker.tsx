@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { Text } from '@/components/Text';
 import { PORTUGAL_REGION } from '@/lib/domain';
-import { colors, palette, radius, spacing } from '@/lib/theme';
+import { colors, palette, radius, spacing, type } from '@/lib/theme';
 
 type Props = {
   latitude: number;
@@ -25,7 +25,7 @@ export function LocationPicker({ latitude, longitude, onPick }: Props) {
         {valid ? (
           <Marker
             coordinate={{ latitude, longitude }}
-            pinColor={colors.primary}
+            pinColor={palette.coral}
             draggable
             onDragEnd={(e) => onPick(e.nativeEvent.coordinate)}
           />
@@ -37,6 +37,6 @@ export function LocationPicker({ latitude, longitude, onPick }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: spacing.lg },
-  hint: { fontSize: 13, color: palette.neutral500, marginBottom: spacing.sm },
-  map: { height: 220, borderRadius: radius.md, overflow: 'hidden' },
+  hint: { ...type.small, color: colors.textSoft, marginBottom: spacing.sm },
+  map: { height: 260, borderRadius: radius.lg, overflow: 'hidden' },
 });

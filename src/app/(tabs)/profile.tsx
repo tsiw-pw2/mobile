@@ -1,129 +1,115 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { usePendingCollections } from '@/api/queries';
+import { StyleSheet, View } from 'react-native';
+import { useMyImpact, useMyOrganizerRequest, usePendingCollections } from '@/api/queries';
+import { Screen } from '@/components/Screen';
+import { useTabBarSpace } from '@/components/TabBar';
 import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
-import { Avatar, Badge, Button, Card } from '@/components/ui';
+import { Avatar, AwningCard, Card, Notice, OfflineNotice, Row } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { ageFromBirthDate, canManage, formatDate, roleLabel, roleOf, roleTone } from '@/lib/domain';
-import { colors, spacing } from '@/lib/theme';
+import { canManage, formatKg, roleLabel, roleOf } from '@/lib/domain';
+import { palette, spacing, type } from '@/lib/theme';
 
 export default function ProfileScreen() {
   const { profile, signOut } = useAuth();
   const tray = useTray();
+  const tabBar = useTabBarSpace();
+  const impact = useMyImpact().data;
   const pending = usePendingCollections(profile?.id ?? '').data?.length ?? 0;
+  const manages = canManage(profile);
+  const request = useMyOrganizerRequest({ enabled: profile != null && !manages }).data;
   if (!profile) return null;
-  const role = roleOf(profile);
-  const age = ageFromBirthDate(profile.birthDate);
 
   function confirmSignOut() {
     void tray.ask({
       title: 'Terminar sessão?',
       message:
         pending > 0
-          ? 'Tens recolhas por enviar. Ficam neste telemóvel e só seguem quando voltares a entrar com esta conta.'
-          : 'Vais precisar do email e da palavra-passe para voltar a entrar.',
-      icon: 'log-out-outline',
-      confirmLabel: 'Sair',
-      destructive: true,
+          ? 'Tens pesos por enviar. Ficam neste telemóvel e só seguem quando voltares a entrar com esta conta.'
+          : 'Vais precisar do email e da palavra-passe para voltares a entrar.',
+      confirmLabel: 'Terminar sessão',
+      cancelLabel: 'Ficar',
       run: signOut,
     });
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.header}>
-        <Avatar name={profile.name} size={80} />
-        <Text style={styles.name}>{profile.name}</Text>
-        <Text style={styles.email}>{profile.email}</Text>
-        <Badge label={roleLabel(role)} tone={roleTone(role)} style={{ alignSelf: 'center' }} />
-      </View>
-
-      <Card>
-        <Detail icon="call-outline" label="Telefone" value={profile.phone || '—'} />
-        <Detail
-          icon="gift-outline"
-          label="Data de nascimento"
-          value={profile.birthDate ? `${formatDate(profile.birthDate)}${age != null ? ` (${age} anos)` : ''}` : 'Por indicar'}
-        />
-      </Card>
+    <Screen title="Perfil" leading="none" bottomSpace={tabBar} contentStyle={{ gap: spacing.md }}>
+      <OfflineNotice />
+      <AwningCard color={palette.sky}>
+        <View style={styles.profile}>
+          <View style={styles.person}>
+            <Avatar name={profile.name} url={profile.avatarUrl} size={64} color={palette.sun} />
+            <View style={{ flex: 1 }}>
+              <Text style={type.heading} numberOfLines={2}>
+                {profile.name}
+              </Text>
+              <Text style={type.body}>
+                {manages ? roleLabel(roleOf(profile)) : profile.createdAt ? `Na Mariva desde ${profile.createdAt.slice(0, 4)}` : profile.email}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.stats}>
+            <Stat value={impact ? String(impact.campaignsCount) : '–'} label={impact?.campaignsCount === 1 ? 'limpeza' : 'limpezas'} />
+            <Stat value={impact ? String(impact.beachesCount) : '–'} label={impact?.beachesCount === 1 ? 'praia' : 'praias'} />
+            <Stat value={impact ? formatKg(impact.totalImpactWeightKg) : '–'} label="em grupo" />
+          </View>
+        </View>
+      </AwningCard>
 
       {!profile.birthDate ? (
-        <Text style={styles.warning}>Indica a tua data de nascimento para te poderes inscrever em campanhas.</Text>
+        <Notice icon="calendar" tone="sun" title="Falta a data de nascimento" onPress={() => router.push('/profile/edit')}>
+          Precisas dela para te inscreveres em limpezas.
+        </Notice>
       ) : null}
 
-      <View style={styles.menu}>
-        <MenuItem icon="leaf-outline" label="O meu impacto" onPress={() => router.push('/profile/impact')} />
-        {canManage(profile) || pending > 0 ? (
-          <MenuItem
-            icon="cloud-upload-outline"
-            label={pending > 0 ? `Recolhas por enviar (${pending})` : 'Recolhas por enviar'}
-            onPress={() => router.push('/profile/pending')}
+      <Card style={styles.menu}>
+        <Row icon="pencil" color={palette.sky} title="Editar perfil" detail="Nome, fotografia e telefone" onPress={() => router.push('/profile/edit')} />
+        <Row icon="lock" color={palette.sun} title="Alterar palavra-passe" onPress={() => router.push('/profile/password')} />
+        <Row icon="bell" color={palette.coral} title="Avisos" detail="Na véspera e se algo mudar" onPress={() => router.push('/profile/reminders')} />
+        {manages ? null : (
+          <Row
+            icon="flag"
+            color={palette.green}
+            title="Quero organizar limpezas"
+            detail={request?.status === 'pending' ? 'O teu pedido está a ser visto' : null}
+            onPress={() => router.push('/profile/organize')}
           />
+        )}
+      </Card>
+
+      <Card style={styles.menu}>
+        <Row icon="qr-code" title="Os meus bilhetes" onPress={() => router.push({ pathname: '/presence', params: { mode: 'show' } })} />
+        {manages ? (
+          <>
+            <Row icon="chart-column" title="O meu impacto" onPress={() => router.push('/profile/impact')} />
+            <Row icon="waves" title="Números da Mariva" onPress={() => router.push('/numbers')} />
+          </>
         ) : null}
-        <MenuItem icon="qr-code-outline" label="Presença (QR code)" onPress={() => router.push('/presence')} />
-      </View>
+        {manages || pending > 0 ? (
+          <Row icon="cloud-upload" title="Pesos por enviar" detail={pending > 0 ? `${pending} neste telemóvel` : null} onPress={() => router.push('/profile/pending')} />
+        ) : null}
+      </Card>
 
-      <View style={styles.menu}>
-        <MenuItem icon="create-outline" label="Editar perfil" onPress={() => router.push('/profile/edit')} />
-        <MenuItem icon="lock-closed-outline" label="Alterar palavra-passe" onPress={() => router.push('/profile/password')} />
-      </View>
-
-      <Button title="Terminar sessão" variant="danger" icon="log-out-outline" onPress={confirmSignOut} style={{ marginTop: spacing.xl }} />
-    </ScrollView>
+      <Card style={styles.menu}>
+        <Row icon="log-out" color={palette.white} title="Terminar sessão" onPress={confirmSignOut} />
+      </Card>
+    </Screen>
   );
 }
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
-
-function Detail({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <View style={styles.detail}>
-      <Ionicons name={icon} size={20} color={colors.muted} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.detailLabel}>{label}</Text>
-        <Text style={styles.detailValue}>{value}</Text>
-      </View>
+    <View style={{ flex: 1 }}>
+      <Text style={type.label}>{value}</Text>
+      <Text style={type.small}>{label}</Text>
     </View>
   );
 }
 
-function MenuItem({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.7 }]}>
-      <Ionicons name={icon} size={18} color={colors.muted} />
-      <Text style={styles.menuLabel}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, paddingBottom: 48 },
-  header: { alignItems: 'center', gap: 6, marginBottom: spacing.xl },
-  name: { fontSize: 22, fontWeight: '600', color: colors.text, marginTop: spacing.sm },
-  email: { fontSize: 15, color: colors.textSoft, marginBottom: spacing.xs },
-  detail: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
-  detailLabel: { fontSize: 12, color: colors.muted },
-  detailValue: { fontSize: 15, color: colors.text, fontWeight: '500' },
-  warning: { color: colors.warning, marginTop: spacing.md, fontSize: 14 },
-  menu: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  menuLabel: { flex: 1, fontSize: 16, color: colors.text },
+  profile: { padding: 20, gap: 20 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  stats: { flexDirection: 'row', gap: spacing.sm },
+  menu: { paddingVertical: spacing.sm },
 });

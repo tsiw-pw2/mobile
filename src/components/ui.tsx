@@ -1,32 +1,23 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type ViewStyle,
-} from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { ApiError } from '@/api/client';
+import { AwningBand } from '@/components/Awning';
+import { Icon, type IconName } from '@/components/Icon';
+import { Mascot, type Mood } from '@/components/Mascot';
 import { PressableScale } from '@/components/PressableScale';
 import { Text, TextInput } from '@/components/Text';
+import { API_URL } from '@/lib/config';
 import { errorMessage, initials } from '@/lib/domain';
-import { SPRING_SNAPPY, STAGGER_MS } from '@/lib/motion';
-import { gradients, palette, radius, shadows, spacing, tones, type Tone } from '@/lib/theme';
+import { colors, CONTROL_HEIGHT, palette, radius, shadows, spacing, tones, type, type Tone } from '@/lib/theme';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
-
-// Componentes equivalentes aos de `web/src/shared/components/ui`.
-
-// --- Botão (Button.vue: primary / secondary / danger) ---
+// --- Botões ---
 
 type ButtonProps = {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  // `light`: secundário sobre fundos de cor.
+  variant?: 'primary' | 'secondary' | 'light' | 'danger' | 'ghost';
   icon?: IconName;
   loading?: boolean;
   disabled?: boolean;
@@ -34,17 +25,17 @@ type ButtonProps = {
   small?: boolean;
 };
 
-const BUTTON_VARIANTS = {
-  primary: { backgroundImage: gradients.primary, boxShadow: shadows.btnPrimary, fg: palette.white },
-  secondary: { backgroundImage: gradients.secondary, boxShadow: shadows.btnSecondary, fg: palette.neutral800 },
-  danger: { backgroundImage: gradients.danger, boxShadow: shadows.btnDanger, fg: palette.white },
-  ghost: { backgroundImage: undefined, boxShadow: undefined, fg: palette.neutral700 },
+const BUTTONS = {
+  primary: { bg: palette.neutral900, fg: palette.white },
+  secondary: { bg: palette.neutral100, fg: palette.neutral900 },
+  light: { bg: palette.white, fg: palette.neutral900 },
+  danger: { bg: palette.coral100, fg: palette.coral600 },
+  ghost: { bg: 'transparent', fg: palette.neutral900 },
 } as const;
 
 export function Button({ title, onPress, variant = 'primary', icon, loading, disabled, style, small }: ButtonProps) {
-  const v = BUTTON_VARIANTS[variant];
+  const { bg, fg } = BUTTONS[variant];
   const isDisabled = disabled || loading;
-  const onDark = variant === 'primary' || variant === 'danger';
   return (
     <PressableScale
       accessibilityRole="button"
@@ -52,314 +43,417 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       onPress={onPress}
       disabled={isDisabled}
-      // Área de toque de pelo menos 44 pontos, sem mudar o aspeto.
-      hitSlop={small ? { top: 4, bottom: 4 } : undefined}
-      style={[
-        styles.button,
-        small && styles.buttonSmall,
-        { backgroundImage: v.backgroundImage, boxShadow: v.boxShadow },
-        isDisabled && { opacity: 0.6 },
-        style,
-      ]}
+      style={[styles.button, small && styles.buttonSmall, { backgroundColor: bg }, disabled && { opacity: 0.5 }, style]}
     >
       {/* O texto fica sempre no sítio para o botão não mudar de largura ao carregar. */}
       <View style={[styles.buttonContent, loading && { opacity: 0 }]}>
-        {icon ? <Ionicons name={icon} size={small ? 15 : 17} color={v.fg} /> : null}
-        <Text
-          style={[
-            styles.buttonText,
-            small && styles.buttonTextSmall,
-            { color: v.fg },
-            onDark && styles.buttonTextOnDark,
-          ]}
-        >
-          {title}
-        </Text>
+        {icon ? <Icon name={icon} size={20} color={fg} /> : null}
+        <Text style={[small ? type.smallMedium : type.bodyMedium, { color: fg, textAlign: 'center' }]}>{title}</Text>
       </View>
       {loading ? (
-        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)} style={styles.buttonSpinner}>
-          <ActivityIndicator color={v.fg} />
-        </Animated.View>
+        <View style={styles.buttonSpinner}>
+          <ActivityIndicator color={fg} />
+        </View>
       ) : null}
     </PressableScale>
   );
 }
 
-// --- Etiqueta de campo (FieldLabel.vue) ---
+type IconButtonProps = { icon: IconName; label: string; onPress: () => void; elevated?: boolean; size?: number; disabled?: boolean; style?: StyleProp<ViewStyle> };
 
-export function FieldLabel({ children, required, optional }: { children: string; required?: boolean; optional?: boolean }) {
+// Botão redondo só com ícone. `elevated` é para cima do mapa e de fundos de cor.
+export function IconButton({ icon, label, onPress, elevated, size = 44, disabled, style }: IconButtonProps) {
   return (
-    <Text style={styles.label}>
-      {children}
-      {required ? <Text style={styles.required}> *</Text> : null}
-      {optional ? <Text style={styles.optional}> (opcional)</Text> : null}
-    </Text>
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      onPress={onPress}
+      disabled={disabled}
+      style={[
+        styles.iconButton,
+        { width: size, height: size },
+        elevated && { backgroundColor: palette.white, boxShadow: shadows.elevated },
+        disabled && { opacity: 0.4 },
+        style,
+      ]}
+    >
+      <Icon name={icon} size={20} />
+    </PressableScale>
   );
 }
 
-// --- Campo de texto (Input.vue / Textarea.vue: input-shadow + foco azul) ---
+// --- Campos ---
+
+export function FieldLabel({ children, optional }: { children: string; optional?: boolean }) {
+  return (
+    <Text style={styles.label}>
+      {children}
+      {optional ? ' (opcional)' : ''}
+    </Text>
+  );
+}
 
 export type FieldProps = TextInputProps & {
   ref?: ComponentProps<typeof TextInput>['ref'];
   label: string;
   error?: string | null;
   hint?: string;
-  required?: boolean;
   optional?: boolean;
 };
 
-export function Field({ label, error, hint, required, optional, style, onFocus, onBlur, ...props }: FieldProps) {
+// Sem contorno: o estado vê-se no fundo.
+export const inputBackground = (state: { error?: boolean; active?: boolean }) =>
+  state.error ? palette.coral100 : state.active ? palette.neutral200 : palette.neutral100;
+
+export function Field({ label, error, hint, optional, style, onFocus, onBlur, secureTextEntry, ...props }: FieldProps) {
   const [focused, setFocused] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   return (
     <View style={styles.field}>
-      <FieldLabel required={required} optional={optional}>
-        {label}
-      </FieldLabel>
-      <TextInput
-        placeholderTextColor={palette.neutral500}
-        // O leitor de ecrã não liga sozinho a etiqueta nem o erro ao campo.
-        accessibilityLabel={label}
-        accessibilityHint={error ?? hint}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        style={[
-          styles.input,
-          props.multiline && styles.inputMultiline,
-          { boxShadow: error ? shadows.inputError : focused ? shadows.inputFocus : shadows.input },
-          props.editable === false && { opacity: 0.6 },
-          style,
-        ]}
-        {...props}
-      />
+      <FieldLabel optional={optional}>{label}</FieldLabel>
+      <View>
+        <TextInput
+          placeholderTextColor={colors.placeholder}
+          // O leitor de ecrã não liga sozinho a etiqueta nem o erro ao campo.
+          accessibilityLabel={label}
+          accessibilityHint={error ?? hint}
+          secureTextEntry={secureTextEntry && !revealed}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={[
+            styles.input,
+            props.multiline && styles.inputMultiline,
+            secureTextEntry && { paddingRight: 56 },
+            { backgroundColor: inputBackground({ error: !!error, active: focused }) },
+            props.editable === false && { opacity: 0.6 },
+            style,
+          ]}
+          {...props}
+        />
+        {secureTextEntry ? (
+          <Pressable
+            onPress={() => setRevealed((r) => !r)}
+            accessibilityRole="button"
+            accessibilityLabel={revealed ? 'Esconder palavra-passe' : 'Mostrar palavra-passe'}
+            style={styles.reveal}
+          >
+            <Icon name={revealed ? 'eye-off' : 'eye'} size={20} />
+          </Pressable>
+        ) : null}
+      </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
 }
 
-// --- Cartão (shadow-card) ---
+type SearchBarProps = { value: string; onChangeText: (text: string) => void; placeholder: string } & Pick<TextInputProps, 'onFocus' | 'onBlur' | 'autoFocus'>;
 
-export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
-  if (onPress) {
-    return (
-      <PressableScale onPress={onPress} accessibilityRole="button" pressedScale={0.98} style={[styles.card, style]}>
-        {children}
-      </PressableScale>
-    );
-  }
-  return <View style={[styles.card, style]}>{children}</View>;
-}
-
-// --- Entrada em cascata dos itens de uma lista ---
-
-const MAX_STAGGERED = 6;
-
-export function ListItem({ index, children }: { index: number; children: ReactNode }) {
-  // Só os primeiros (os que se veem ao abrir) animam; os restantes aparecem logo ao fazer scroll.
-  if (index >= MAX_STAGGERED) return <View>{children}</View>;
+// Pesquisa flutuante, em baixo, à mão do polegar.
+export function SearchBar({ value, onChangeText, placeholder, ...props }: SearchBarProps) {
   return (
-    <Animated.View
-      entering={FadeInDown.springify()
-        .damping(SPRING_SNAPPY.damping)
-        .stiffness(SPRING_SNAPPY.stiffness)
-        .delay(index * STAGGER_MS)}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
-// --- Etiqueta colorida (tableValueBadge.ts) ---
-
-export function Badge({ label, tone = 'neutral', style }: { label: string; tone?: Tone; style?: StyleProp<ViewStyle> }) {
-  const t = tones[tone];
-  return (
-    <View style={[styles.badge, { backgroundColor: t.bg }, style]}>
-      <Text style={[styles.badgeText, { color: t.fg }]}>{label}</Text>
+    <View style={styles.search}>
+      <Icon name="search" size={20} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.placeholder}
+        accessibilityLabel={placeholder}
+        returnKeyType="search"
+        autoCorrect={false}
+        style={styles.searchInput}
+        {...props}
+      />
+      {value ? (
+        <Pressable onPress={() => onChangeText('')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Limpar pesquisa">
+          <Icon name="x" size={20} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
-// --- Chip selecionável (filtros) ---
+// --- Cartões ---
 
-export function Chip({ label, selected, onPress, dropdown }: { label: string; selected: boolean; onPress: () => void; dropdown?: boolean }) {
+type CardProps = { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; color?: string; label?: string };
+
+export function Card({ children, style, onPress, color = colors.surface, label }: CardProps) {
+  const look = [styles.card, { backgroundColor: color }, style];
+  if (!onPress) return <View style={look}>{children}</View>;
   return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      hitSlop={{ top: 5, bottom: 5 }}
-      onPress={onPress}
-      style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
-    >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-      {dropdown ? <Ionicons name="chevron-down" size={14} color={selected ? palette.white : palette.neutral500} /> : null}
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={label} pressedScale={0.98} style={look}>
+      {children}
     </PressableScale>
   );
 }
 
-// --- Linha com ícone ---
-
-export function InfoRow({ icon, text }: { icon: IconName; text: string }) {
+// Cartão branco com a faixa de toldo no topo: bilhetes e perfil.
+export function AwningCard({ children, style, bandHeight, pair, color = palette.white }: { children: ReactNode; style?: StyleProp<ViewStyle>; bandHeight?: number; pair?: readonly [string, string]; color?: string }) {
   return (
-    <View style={styles.infoRow}>
-      <Ionicons name={icon} size={16} color={palette.neutral500} />
-      <Text style={styles.infoText}>{text}</Text>
+    <View style={[styles.awningShadow, style]}>
+      <View style={[styles.awningCard, { backgroundColor: color }]}>
+        <AwningBand height={bandHeight} pair={pair} />
+        {children}
+      </View>
     </View>
   );
 }
 
-// --- Estados de carregamento, vazio e erro (ResourceEmptyState / ResourceErrorState) ---
+// Picotado do bilhete, com os dois recortes da cor do fundo.
+export function Perforation({ background }: { background: string }) {
+  return (
+    <View style={styles.perforation}>
+      <View style={[styles.notch, { left: -10, backgroundColor: background }]} />
+      <View style={styles.dashes} />
+      <View style={[styles.notch, { right: -10, backgroundColor: background }]} />
+    </View>
+  );
+}
+
+// Carimbo de presença, ligeiramente rodado.
+export function Stamp({ label = 'Presente', large }: { label?: string; large?: boolean }) {
+  return (
+    <View style={[styles.stamp, large && styles.stampLarge]}>
+      <Text style={[large ? type.label : type.smallMedium, { color: palette.green700 }]}>{label}</Text>
+    </View>
+  );
+}
+
+// --- Etiquetas e chips ---
+
+export function Badge({ label, tone = 'neutral', icon, style }: { label: string; tone?: Tone; icon?: IconName; style?: StyleProp<ViewStyle> }) {
+  const { bg, fg } = tones[tone];
+  return (
+    <View style={[styles.badge, { backgroundColor: bg }, style]}>
+      {icon ? <Icon name={icon} size={14} color={fg} /> : null}
+      <Text style={[type.caption, { color: fg }]}>{label}</Text>
+    </View>
+  );
+}
+
+type ChipProps = { label: string; selected: boolean; onPress: () => void; dropdown?: boolean; disabled?: boolean };
+
+export function Chip({ label, selected, onPress, dropdown, disabled }: ChipProps) {
+  const fg = selected ? palette.white : palette.neutral900;
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.chip, { backgroundColor: selected ? palette.neutral900 : palette.neutral100 }]}
+    >
+      <Text style={[type.smallMedium, { color: fg }]}>{label}</Text>
+      {dropdown ? <Icon name="chevron-down" size={16} color={fg} /> : null}
+    </PressableScale>
+  );
+}
+
+// --- Linhas ---
+
+export function IconCircle({ icon, color = palette.neutral200, size = 40 }: { icon: IconName; color?: string; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={size / 2} />
+    </View>
+  );
+}
+
+type RowProps = { icon: IconName; color?: string; title: string; detail?: string | null; onPress?: () => void; right?: ReactNode };
+
+// Ícone num círculo de cor, título e detalhe. Com `onPress` ganha a seta.
+export function Row({ icon, color, title, detail, onPress, right }: RowProps) {
+  const content = (
+    <>
+      <IconCircle icon={icon} color={color} />
+      <View style={{ flex: 1 }}>
+        <Text style={type.bodyMedium}>{title}</Text>
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      </View>
+      {right ?? (onPress ? <Icon name="chevron-right" size={20} /> : null)}
+    </>
+  );
+  if (!onPress) return <View style={styles.row}>{content}</View>;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail ?? undefined} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+      {content}
+    </Pressable>
+  );
+}
+
+const AVATAR_COLORS = [palette.sun, palette.sky, palette.green, palette.coral200];
+
+// A API guarda as fotografias no seu próprio disco ou no Cloudinary; no primeiro caso o endereço vem sem o servidor.
+const photoUri = (url: string) => (url.startsWith('/') ? `${API_URL}${url}` : url);
+
+export function Avatar({ name, size = 44, color, url }: { name: string; size?: number; color?: string; url?: string | null }) {
+  const hash = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? AVATAR_COLORS[hash % AVATAR_COLORS.length] }]}
+    >
+      {url ? (
+        <Image source={{ uri: photoUri(url) }} style={{ width: size, height: size, borderRadius: size / 2 }} />
+      ) : (
+        <Text style={[type.smallMedium, { fontSize: size * 0.34, lineHeight: size * 0.48 }]}>{initials(name)}</Text>
+      )}
+    </View>
+  );
+}
+
+export function ProgressBar({ value, color = palette.green, style }: { value: number; color?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.track, style]}>
+      <View style={[styles.fill, { width: `${Math.min(Math.max(value, 0), 1) * 100}%`, backgroundColor: color }]} />
+    </View>
+  );
+}
+
+// Segmentos dos passos de um formulário ou de uma retrospetiva.
+export function StepProgress({ step, total, color = palette.neutral900, style }: { step: number; total: number; color?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.steps, style]} accessible accessibilityLabel={`Passo ${step} de ${total}`}>
+      {Array.from({ length: total }, (_, i) => (
+        <View key={i} style={[styles.step, { backgroundColor: color, opacity: i < step ? 1 : 0.16 }]} />
+      ))}
+    </View>
+  );
+}
+
+// --- Estados ---
 
 export function Loading() {
   return (
-    <View style={styles.center}>
-      <ActivityIndicator size="large" color={palette.neutral500} />
+    <View style={styles.center} accessibilityLabel="A carregar">
+      <ActivityIndicator size="large" color={palette.neutral900} />
     </View>
   );
 }
 
-export function EmptyState({ icon = 'leaf-outline', title, message }: { icon?: IconName; title: string; message?: string }) {
+type EmptyProps = { title: string; message?: string; mood?: Mood; action?: { title: string; onPress: () => void } };
+
+export function EmptyState({ title, message, mood = 'neutral', action }: EmptyProps) {
   return (
     <View style={styles.center}>
-      <Ionicons name={icon} size={28} color={palette.neutral400} />
+      <Mascot size={120} mood={mood} />
       <Text style={styles.emptyTitle}>{title}</Text>
       {message ? <Text style={styles.emptyMessage}>{message}</Text> : null}
+      {action ? <Button title={action.title} onPress={action.onPress} style={styles.emptyAction} /> : null}
     </View>
   );
 }
+
+export const isOffline = (error: unknown) => error instanceof ApiError && error.status === 0;
 
 // Sem resposta da API (estado 0) mostra "Sem ligação"; qualquer outro erro, o que correu mal.
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const offline = error instanceof ApiError && error.status === 0;
   return (
-    <View style={styles.center}>
-      {offline ? <Ionicons name="cloud-offline-outline" size={28} color={palette.neutral400} /> : null}
-      <Text style={styles.emptyTitle}>{offline ? 'Sem ligação' : 'Algo correu mal'}</Text>
-      <Text style={styles.emptyMessage}>{errorMessage(error)}</Text>
-      {onRetry ? <Button title="Tentar novamente" onPress={onRetry} small style={{ marginTop: spacing.sm }} /> : null}
-    </View>
+    <EmptyState
+      mood="sad"
+      title={isOffline(error) ? 'Sem ligação' : 'Algo correu mal'}
+      message={errorMessage(error)}
+      action={onRetry ? { title: 'Tentar outra vez', onPress: onRetry } : undefined}
+    />
+  );
+}
+
+type NoticeProps = { icon?: IconName; title?: string; children?: string; tone?: Tone; style?: StyleProp<ViewStyle>; onPress?: () => void };
+
+export function Notice({ icon = 'triangle-alert', title, children, tone = 'coral', style, onPress }: NoticeProps) {
+  return (
+    <Card color={tone === 'neutral' ? palette.neutral100 : tones[tone].bg} onPress={onPress} label={title ?? children} style={[styles.notice, style]}>
+      <Icon name={icon} size={20} />
+      <View style={{ flex: 1 }} accessibilityRole={tone === 'coral' ? 'alert' : undefined}>
+        {title ? <Text style={type.smallMedium}>{title}</Text> : null}
+        {children ? <Text style={title ? styles.noticeText : type.smallMedium}>{children}</Text> : null}
+      </View>
+      {onPress ? <Icon name="chevron-right" size={20} /> : null}
+    </Card>
   );
 }
 
 // Aviso por cima de dados já carregados, quando o telemóvel fica sem rede.
-export function OfflineNotice() {
+export function OfflineNotice({ style }: { style?: StyleProp<ViewStyle> }) {
   const { isConnected } = useNetInfo();
   if (isConnected !== false) return null;
-  return <InfoRow icon="cloud-offline-outline" text="Sem ligação. Estes são os últimos dados carregados." />;
+  return (
+    <Notice icon="wifi-off" tone="sun" style={style}>
+      Sem ligação. Estes são os últimos dados.
+    </Notice>
+  );
 }
 
 export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {
   return (
-    <View style={styles.sectionTitleRow}>
-      <Text style={styles.sectionTitle}>{children}</Text>
+    <View style={styles.sectionTitle}>
+      <Text style={type.subheading} accessibilityRole="header">
+        {children}
+      </Text>
       {right}
     </View>
   );
 }
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
-  return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      <Text style={[styles.avatarText, { fontSize: size * 0.38 }]}>{initials(name)}</Text>
-    </View>
-  );
-}
-
-// --- Logótipo (LogoMark.vue: dois círculos recortados num círculo) ---
-
-export function LogoMark({ size = 28 }: { size?: number }) {
-  const s = size / 28;
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden' }}
-    >
-      <View style={[styles.logoCircle, { left: (12 - 14) * s, top: (26 - 14) * s, width: 28 * s, height: 28 * s, backgroundColor: palette.brandSky }]} />
-      <View style={[styles.logoCircle, { left: (25 - 14) * s, top: (25 - 14) * s, width: 28 * s, height: 28 * s, backgroundColor: palette.brandGreen }]} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    minHeight: 44,
-  },
-  buttonSmall: { minHeight: 36 },
-  buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  button: { minHeight: CONTROL_HEIGHT, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  buttonSmall: { minHeight: 44, paddingHorizontal: spacing.lg },
+  buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   buttonSpinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  buttonTextSmall: { fontSize: 14 },
-  buttonTextOnDark: { textShadowColor: 'rgba(0, 0, 0, 0.25)', textShadowOffset: { width: 0, height: 0.5 }, textShadowRadius: 1 },
+  iconButton: { borderRadius: radius.pill, backgroundColor: palette.neutral100, alignItems: 'center', justifyContent: 'center' },
   field: { marginBottom: spacing.lg },
-  label: { fontSize: 14, lineHeight: 20, fontWeight: '500', color: palette.neutral900, marginBottom: spacing.sm },
-  required: { color: palette.red500 },
-  optional: { color: palette.neutral500, fontWeight: '500' },
-  input: {
-    backgroundColor: palette.white,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    minHeight: 44,
-    fontSize: 15,
-    fontWeight: '500',
-    color: palette.neutral900,
-  },
-  inputMultiline: { minHeight: 94, textAlignVertical: 'top' },
-  errorText: { color: palette.red600, fontSize: 14, lineHeight: 18, fontWeight: '500', marginTop: spacing.sm },
-  hint: { color: palette.neutral500, fontSize: 13, marginTop: 6 },
-  card: {
-    backgroundColor: palette.white,
-    borderRadius: radius.lg,
-    boxShadow: shadows.card,
-    padding: spacing.lg,
-  },
-  badge: { alignSelf: 'flex-start', borderRadius: radius.xs, paddingHorizontal: 4, paddingVertical: 2 },
-  badgeText: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: 7 },
-  chipIdle: { backgroundImage: gradients.secondary, boxShadow: shadows.btnSecondary },
-  chipSelected: { backgroundColor: palette.neutral950, boxShadow: shadows.navActive },
-  chipText: { fontSize: 14, lineHeight: 20, color: palette.neutral700, fontWeight: '600' },
-  chipTextSelected: { color: palette.white },
-  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  infoText: { fontSize: 14, lineHeight: 20, color: palette.neutral600, flexShrink: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.sm },
-  emptyTitle: { fontSize: 16, lineHeight: 24, fontWeight: '500', color: palette.neutral950, textAlign: 'center' },
-  emptyMessage: { fontSize: 14, lineHeight: 20, color: palette.neutral600, textAlign: 'center', maxWidth: 320 },
-  sectionTitleRow: {
+  label: { ...type.smallMedium, marginBottom: spacing.sm },
+  input: { minHeight: CONTROL_HEIGHT, paddingHorizontal: 20, paddingVertical: spacing.md, borderRadius: radius.pill, fontSize: 16, color: colors.text },
+  inputMultiline: { minHeight: 112, paddingTop: spacing.lg, borderRadius: radius.lg, textAlignVertical: 'top' },
+  reveal: { position: 'absolute', right: 4, top: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  errorText: { ...type.smallMedium, color: colors.danger, marginTop: spacing.sm },
+  hint: { ...type.small, color: colors.textSoft, marginTop: spacing.sm },
+  search: {
+    flex: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: spacing.xl,
-    marginBottom: spacing.md,
+    gap: spacing.md,
+    height: CONTROL_HEIGHT,
+    paddingHorizontal: 18,
+    borderRadius: radius.pill,
+    backgroundColor: palette.white,
+    boxShadow: shadows.elevated,
   },
-  sectionTitle: { fontSize: 16, lineHeight: 24, fontWeight: '600', color: palette.neutral950 },
-  avatar: {
-    backgroundColor: palette.neutral100,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: `0px 0px 0px 1px ${palette.neutral200}`,
-  },
-  avatarText: { color: palette.neutral700, fontWeight: '600' },
-  logoCircle: { position: 'absolute', borderRadius: 999 },
+  searchInput: { flex: 1, height: '100%', fontSize: 16, color: colors.text },
+  card: { borderRadius: radius.lg, borderCurve: 'continuous', padding: spacing.lg },
+  awningShadow: { borderRadius: radius.card, boxShadow: shadows.elevated },
+  awningCard: { borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' },
+  perforation: { height: 20, justifyContent: 'center' },
+  notch: { position: 'absolute', width: 20, height: 20, borderRadius: 10 },
+  dashes: { marginHorizontal: 20, height: 0, borderTopWidth: 2, borderStyle: 'dashed', borderColor: palette.neutral300 },
+  stamp: { borderWidth: 2, borderColor: palette.green700, borderRadius: 12, paddingHorizontal: spacing.lg, paddingVertical: 6, transform: [{ rotate: '-5deg' }] },
+  stampLarge: { paddingHorizontal: 64, paddingVertical: spacing.lg, borderRadius: radius.md },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: radius.pill },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm },
+  detail: { ...type.small, color: colors.textSoft },
+  avatar: { alignItems: 'center', justifyContent: 'center' },
+  track: { height: 8, borderRadius: 4, backgroundColor: palette.neutral200, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4 },
+  steps: { flexDirection: 'row', gap: 6 },
+  step: { flex: 1, height: 4, borderRadius: 2 },
+  center: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.sm },
+  emptyTitle: { ...type.subheading, textAlign: 'center', marginTop: spacing.xl },
+  emptyMessage: { ...type.body, color: colors.textSoft, textAlign: 'center', maxWidth: 300 },
+  emptyAction: { alignSelf: 'stretch', marginTop: spacing.xl },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  noticeText: { ...type.small },
+  sectionTitle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.md },
 });
 
 // Partilhados com os campos de data (form.tsx), para terem o mesmo aspeto.
-export const fieldStyles = {
-  field: styles.field,
-  input: styles.input,
-  errorText: styles.errorText,
-  hint: styles.hint,
-};
+export const fieldStyles = { field: styles.field, input: styles.input, errorText: styles.errorText, hint: styles.hint };

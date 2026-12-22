@@ -18,6 +18,12 @@ export class ApiError extends Error {
     this.status = status;
     this.errors = errors;
   }
+
+  // Código do motivo (ex.: "campaign_full"), quando a API o envia.
+  get code(): string | null {
+    const code = (this.errors as { code?: unknown } | null)?.code;
+    return Array.isArray(code) && typeof code[0] === 'string' ? code[0] : null;
+  }
 }
 
 // --- Token de acesso (JWT) guardado de forma segura no dispositivo ---
@@ -69,7 +75,9 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 async function rawFetch(path: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = options.body instanceof FormData;
+  // Num formulário com ficheiros é o próprio fetch que escreve o cabeçalho.
+  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (options.auth !== false && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -77,7 +85,7 @@ async function rawFetch(path: string, options: RequestOptions): Promise<Response
     return await fetch(`${API_URL}${path}`, {
       method: options.method ?? 'GET',
       headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: isForm ? (options.body as FormData) : options.body !== undefined ? JSON.stringify(options.body) : undefined,
       // O refresh token da API vem num cookie httpOnly; o cookie jar nativo trata dele.
       credentials: 'include',
       signal: controller.signal,

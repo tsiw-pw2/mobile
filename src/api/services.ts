@@ -1,6 +1,8 @@
 import type { z } from 'zod';
 import { api, ApiError, query, setToken, unwrap, unwrapList } from './client';
 import {
+  adminOrganizerRequestSchema,
+  attentionSchema,
   beachSchema,
   campaignDetailsSchema,
   campaignListItemSchema,
@@ -8,14 +10,19 @@ import {
   dashboardSchema,
   historyItemSchema,
   impactSchema,
+  organizerRequestSchema,
+  publicCampaignSchema,
   publicMapSchema,
   profileSchema,
   registrationSchema,
+  userCampaignSchema,
+  userDetailsSchema,
+  userRowSchema,
   wasteCollectionSchema,
   wasteItemSchema,
 } from './schemas';
-import { campaignInformation } from '@/lib/domain';
 import type {
+  Attention,
   Beach,
   BeachDraft,
   CampaignDetails,
@@ -23,6 +30,10 @@ import type {
   CampaignStatusKey,
   DashboardOverview,
   Impact,
+  OrganizerRequest,
+  PublicCampaign,
+  Role,
+  UserDetails,
   PublicMap,
   Paginated,
   Profile,
@@ -96,6 +107,66 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (body?.token) await setToken(body.token);
 }
 
+export async function deleteAccount(password: string): Promise<void> {
+  await api('/users/me', { method: 'DELETE', body: { password } });
+  await setToken(null);
+}
+
+export type PickedPhoto = { uri: string; mimeType: string };
+
+export async function uploadAvatar(photo: PickedPhoto): Promise<Profile> {
+  const form = new FormData();
+  // Formato de ficheiro próprio do React Native.
+  form.append('avatar', { uri: photo.uri, name: 'fotografia.jpg', type: photo.mimeType } as unknown as Blob);
+  return parse(profileSchema, unwrap(await api('/users/me/avatar', { method: 'PATCH', body: form })));
+}
+
+// --- Pedidos para organizar ---
+
+export async function getMyOrganizerRequest(): Promise<OrganizerRequest | null> {
+  const { request } = await api<{ request: unknown }>('/organizer-requests/me');
+  return request ? parse(organizerRequestSchema, request) : null;
+}
+
+export async function createOrganizerRequest(body: { groupName: string; municipality: string; reason: string }): Promise<void> {
+  await api('/organizer-requests', { method: 'POST', body });
+}
+
+export async function listOrganizerRequests() {
+  return parseList(adminOrganizerRequestSchema, await api(`/organizer-requests${query({ status: 'pending', pageSize: 50 })}`));
+}
+
+export async function decideOrganizerRequest(id: string, status: 'approved' | 'refused'): Promise<void> {
+  await api(`/organizer-requests/${id}`, { method: 'PATCH', body: { status } });
+}
+
+// --- Administração ---
+
+export async function getAttention(): Promise<Attention> {
+  return parse(attentionSchema, unwrap(await api('/dashboards/attention')));
+}
+
+export type UserGroup = 'volunteer' | 'organizer' | 'admin' | 'blocked';
+
+export async function listUsers(params: { page: number; q?: string; group?: UserGroup }) {
+  return parseList(userRowSchema, await api(`/users${query({ ...params, pageSize: 20 })}`));
+}
+
+export async function getUser(id: string): Promise<UserDetails> {
+  return parse(userDetailsSchema, unwrap(await api(`/users/${id}`)));
+}
+
+export async function patchUser(id: string, body: { role: Role } | { isBlocked: boolean; blockedReason?: string }): Promise<void> {
+  await api(`/users/${id}`, { method: 'PATCH', body });
+}
+
+export async function listUserCampaigns(id: string, kind: 'attended' | 'organized', page: number) {
+  const path = kind === 'attended' ? 'registrations' : 'organized-campaigns';
+  const list = unwrapList<Record<string, unknown>>(await api(`/users/${id}/${path}${query({ page, pageSize: 20 })}`));
+  const rows = kind === 'attended' ? list.items.filter((r) => r.attendance === true && r.campaign).map((r) => r.campaign) : list.items;
+  return { ...list, items: rows.map((row) => parse(userCampaignSchema, row)) };
+}
+
 // --- Campanhas ---
 
 export type CampaignScope = 'all' | 'mine' | 'organizing' | 'participating';
@@ -150,6 +221,9 @@ export async function createCampaign(draft: {
   endDate: string;
   status: CampaignStatusKey;
   information: string;
+  meetingLocation?: string;
+  endTime?: string | null;
+  whatToBring?: string[];
   vacancies: number | null;
   district: string;
   beachIds: string[];
@@ -164,6 +238,9 @@ export type CampaignChanges = Partial<{
   endDate: string;
   status: CampaignStatusKey;
   information: string;
+  meetingLocation: string;
+  endTime: string | null;
+  whatToBring: string[];
   vacancies: number | null;
 }>;
 
@@ -177,7 +254,7 @@ export async function updateCampaign(campaign: CampaignDetails, changes: Campaig
       startDate: campaign.startDate,
       endDate: campaign.endDate,
       status: campaign.editStatus,
-      information: campaignInformation(campaign),
+      information: campaign.description ?? '',
       ...changes,
     },
   });
@@ -192,10 +269,14 @@ export async function getPublicMap(): Promise<PublicMap> {
   return { pins: items, beaches };
 }
 
+export async function getPublicCampaign(id: string): Promise<PublicCampaign> {
+  return parse(publicCampaignSchema, await api(`/campaigns/public/${id}`, { auth: false }));
+}
+
 // --- Impacto e histórico do próprio utilizador ---
 
-export async function getMyImpact(): Promise<Impact> {
-  return parse(impactSchema, unwrap(await api('/users/me/impact')));
+export async function getMyImpact(year?: number): Promise<Impact> {
+  return parse(impactSchema, unwrap(await api(`/users/me/impact${query({ year })}`)));
 }
 
 export async function listMyRegistrations(page = 1) {

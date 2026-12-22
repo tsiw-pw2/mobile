@@ -1,12 +1,14 @@
 import { FlatList, RefreshControl, StyleSheet } from 'react-native';
 import { usePendingCollections, useSendPending } from '@/api/queries';
 import { PendingCollectionCard } from '@/components/PendingCollectionCard';
-import { Text } from '@/components/Text';
+import { Screen } from '@/components/Screen';
 import { useTray } from '@/components/Tray';
 import { Button, EmptyState, ErrorState, Loading } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { usePullToRefresh } from '@/hooks/useRefresh';
-import { colors, spacing } from '@/lib/theme';
+import { spacing } from '@/lib/theme';
+
+const TITLE = 'Pesos por enviar';
 
 export default function PendingScreen() {
   const userId = useAuth().profile?.id ?? '';
@@ -22,11 +24,11 @@ export default function PendingScreen() {
       if (left.length === 0) {
         void tray.success({ title: 'Tudo enviado' });
       } else if (left.some((item) => !item.error)) {
-        void tray.warn({ title: 'Sem ligação', message: 'As recolhas continuam guardadas e seguem quando a ligação voltar.' });
+        void tray.warn({ title: 'Sem ligação', message: 'Os pesos continuam guardados e seguem quando a ligação voltar.' });
       } else {
         void tray.warn({
-          title: sent > 0 ? 'Enviadas em parte' : 'Não foram aceites',
-          message: 'Vê o motivo em cada recolha. Se não a conseguires resolver, apaga-a.',
+          title: sent > 0 ? 'Enviados em parte' : 'Não foram aceites',
+          message: 'Vê o motivo em cada um. Se não o conseguires resolver, apaga-o.',
         });
       }
     } catch (e) {
@@ -34,32 +36,27 @@ export default function PendingScreen() {
     }
   }
 
-  if (isPending) return <Loading />;
-  if (!items) return <ErrorState error={error} onRetry={() => void refetch()} />;
+  if (!items) return <Screen title={TITLE}>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   return (
+    <Screen
+      title={TITLE}
+      subtitle={items.length > 0 ? 'Guardados neste telemóvel. Seguem sozinhos quando houver ligação.' : null}
+      fixed
+      footer={items.length > 0 ? <Button title="Enviar agora" onPress={() => void sendNow()} loading={send.isPending} /> : null}
+    >
     <FlatList
       data={items}
       keyExtractor={(item) => item.id}
       contentContainerStyle={styles.list}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      ListHeaderComponent={
-        items.length > 0 ? (
-          <Text style={styles.note}>Guardadas neste telemóvel. São enviadas sozinhas quando houver ligação.</Text>
-        ) : undefined
-      }
-      ListEmptyComponent={
-        <EmptyState icon="checkmark-circle-outline" title="Nada por enviar" message="As recolhas registadas sem ligação aparecem aqui." />
-      }
-      ListFooterComponent={
-        items.length > 0 ? <Button title="Enviar agora" icon="cloud-upload-outline" onPress={sendNow} loading={send.isPending} /> : undefined
-      }
+      ListEmptyComponent={<EmptyState mood="happy" title="Nada por enviar" message="Os pesos registados sem ligação aparecem aqui." />}
       renderItem={({ item }) => <PendingCollectionCard item={item} showCampaign />}
     />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
-  note: { fontSize: 13, color: colors.textSoft },
+  list: { paddingHorizontal: spacing.lg, gap: spacing.md, flexGrow: 1 },
 });

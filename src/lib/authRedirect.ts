@@ -4,9 +4,9 @@ import { router, type Href } from 'expo-router';
 let pendingRedirect: Href | null = null;
 
 // Abre o ecrã de login; `redirect` é aberto automaticamente quando a sessão for iniciada.
-export function openLogin(redirect?: Href) {
+export function openLogin(redirect?: Href, email?: string) {
   pendingRedirect = redirect ?? null;
-  router.push('/login');
+  router.push({ pathname: '/login', params: email ? { email } : {} });
 }
 
 export function consumePendingRedirect(): Href | null {

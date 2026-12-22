@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type {
+  AdminOrganizerRequest,
+  Attention,
   Beach,
   CampaignDetails,
   CampaignListItem,
@@ -7,8 +9,12 @@ import type {
   DashboardOverview,
   HistoryItem,
   Impact,
+  OrganizerRequest,
   Profile,
+  PublicCampaign,
   Registration,
+  UserDetails,
+  UserRow,
   WasteCollection,
   WasteItem,
 } from './types';
@@ -41,6 +47,7 @@ export const profileSchema: z.ZodType<Profile> = z.object({
   isAdmin: z.boolean(),
   isOrganizer: z.boolean(),
   isBlocked: z.boolean(),
+  createdAt: text.optional(),
 });
 
 const wasteByType = z.array(z.object({ typeName: text, units: amount, weightKg: amount }));
@@ -57,12 +64,44 @@ export const campaignListItemSchema: z.ZodType<CampaignListItem> = z.object({
   organizerId: nullableText.optional(),
 });
 
+const campaignBeaches = z.array(
+  z.object({
+    id: text,
+    name: text,
+    latitude: text,
+    longitude: text,
+    district: nullableText,
+    municipality: nullableText,
+    parish: nullableText,
+  }),
+);
+
+export const publicCampaignSchema: z.ZodType<PublicCampaign> = z.object({
+  id: text,
+  title: text,
+  description: nullableText,
+  meetingLocation: text,
+  meetingTime: nullableText,
+  endTime: nullableText,
+  whatToBring: z.array(text),
+  startDate: text,
+  endDate: text,
+  editStatus: campaignStatus,
+  vacancies: z.number().nullable(),
+  registrationsCount: amount,
+  hasStarted: z.boolean(),
+  organizerName: nullableText,
+  beaches: campaignBeaches,
+});
+
 export const campaignDetailsSchema: z.ZodType<Omit<CampaignDetails, 'permissions'>> = z.object({
   id: text,
   title: text,
   description: nullableText,
   meetingLocation: text,
   meetingTime: nullableText,
+  endTime: nullableText,
+  whatToBring: z.array(text),
   startDate: text,
   endDate: text,
   districtCode: nullableText,
@@ -71,17 +110,7 @@ export const campaignDetailsSchema: z.ZodType<Omit<CampaignDetails, 'permissions
   vacancies: z.number().nullable(),
   hasStarted: z.boolean(),
   organizer: person.extend({ email: text.optional() }).nullable(),
-  beaches: z.array(
-    z.object({
-      id: text,
-      name: text,
-      latitude: text,
-      longitude: text,
-      district: nullableText,
-      municipality: nullableText,
-      parish: nullableText,
-    }),
-  ),
+  beaches: campaignBeaches,
   metrics: z.object({
     beachesCount: amount,
     registrationsCount: amount,
@@ -92,6 +121,7 @@ export const campaignDetailsSchema: z.ZodType<Omit<CampaignDetails, 'permissions
     totalWasteWeightKg: amount,
     totalActualWeightKg: amount,
     totalImpactWeightKg: amount,
+    attendedCount: amount,
     wasteByType,
   }),
   viewerCanPostComment: z.boolean(),
@@ -159,7 +189,20 @@ const mapBeach = z.object({
 
 export const publicMapSchema = z.object({
   items: z.array(
-    mapBeach.extend({ campaignId: text, title: text, startDate: text, endDate: text, status: campaignStatus }),
+    mapBeach.extend({
+      campaignId: text,
+      title: text,
+      startDate: text,
+      endDate: text,
+      status: campaignStatus,
+      meetingTime: nullableText,
+      meetingLocation: text,
+      vacancies: z.number().nullable(),
+      registrationsCount: amount,
+      hasStarted: z.boolean(),
+      campaignsCount: amount,
+      otherCampaigns: z.array(z.object({ campaignId: text, title: text, startDate: text, meetingTime: nullableText })),
+    }),
   ),
   beaches: z.array(mapBeach),
 });
@@ -189,3 +232,43 @@ export const dashboardSchema: z.ZodType<DashboardOverview> = z.object({
   nextCampaignRows: z.array(keyValueRow),
   nextCampaignId: nullableText,
 });
+
+const organizerRequest = z.object({
+  id: text,
+  groupName: text,
+  municipality: text,
+  reason: text,
+  status: z.enum(['pending', 'approved', 'refused']),
+  createdAt: text,
+});
+
+export const organizerRequestSchema: z.ZodType<OrganizerRequest> = organizerRequest;
+
+export const adminOrganizerRequestSchema: z.ZodType<AdminOrganizerRequest> = organizerRequest.extend({
+  user: person.extend({ email: text, createdAt: text, campaignsCount: amount, beachesCount: amount }),
+});
+
+const attentionCampaigns = z.array(z.object({ id: text, title: text, startDate: text }));
+
+export const attentionSchema: z.ZodType<Attention> = z.object({
+  organizerRequests: z.object({ total: amount, groupNames: z.array(text) }),
+  withoutWaste: attentionCampaigns,
+  full: attentionCampaigns,
+  totals: z.object({ campaignCount: amount, beachCount: amount, userCount: amount, totalImpactWeightKg: amount, wasteByType }),
+});
+
+const userBase = person.extend({
+  email: text,
+  role: z.enum(['admin', 'organizer', 'volunteer']),
+  isBlocked: z.boolean(),
+  blockedReason: nullableText,
+  blockedAt: nullableText,
+});
+
+export const userRowSchema: z.ZodType<UserRow> = userBase.extend({ attendedCount: amount, hasPendingRequest: z.boolean() });
+
+export const userDetailsSchema: z.ZodType<UserDetails> = userBase.extend({
+  metrics: z.object({ attendedCount: amount, missedCount: amount, attendedBeachesCount: amount, organizedCampaignsCount: amount }),
+});
+
+export const userCampaignSchema = z.object({ id: text, title: text, startDate: text });

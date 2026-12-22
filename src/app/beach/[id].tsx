@@ -1,9 +1,9 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useBeach, useDeleteBeach, useUpdateBeach } from '@/api/queries';
 import { BeachForm } from '@/components/BeachForm';
+import { goBack, Screen } from '@/components/Screen';
 import { useTray } from '@/components/Tray';
 import { Button, ErrorState, Loading } from '@/components/ui';
-import { spacing } from '@/lib/theme';
 
 export default function EditBeachScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -12,14 +12,12 @@ export default function EditBeachScreen() {
   const update = useUpdateBeach();
   const remove = useDeleteBeach();
 
-  if (isPending) return <Loading />;
-  if (!beach) return <ErrorState error={error} onRetry={() => void refetch()} />;
+  if (!beach) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
 
   async function handleDelete() {
     const deleted = await tray.ask({
-      title: 'Eliminar praia?',
-      message: 'Deixa de aparecer na lista e no mapa. Só podes eliminar praias que não estejam em campanhas. Esta ação não pode ser desfeita.',
-      icon: 'trash-outline',
+      title: 'Eliminar a praia?',
+      message: 'Deixa de aparecer no mapa. Só dá para eliminar praias sem campanhas. Não se pode desfazer.',
       confirmLabel: 'Eliminar',
       destructive: true,
       run: async () => {
@@ -27,19 +25,20 @@ export default function EditBeachScreen() {
         return { title: 'Praia eliminada' };
       },
     });
-    if (deleted) router.back();
+    if (deleted) goBack();
   }
 
   return (
     <BeachForm
+      title="Editar praia"
       beach={beach}
       submitLabel="Guardar"
       onSubmit={async (draft) => {
         await update.mutateAsync({ id, draft });
-        router.back();
+        goBack();
       }}
     >
-      <Button title="Eliminar praia" variant="danger" icon="trash-outline" onPress={() => void handleDelete()} style={{ marginTop: spacing.md }} />
+      <Button title="Eliminar praia" variant="danger" onPress={() => void handleDelete()} />
     </BeachForm>
   );
 }

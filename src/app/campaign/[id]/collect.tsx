@@ -1,175 +1,235 @@
-import { zodResolver } from '@hookform/resolvers/zod';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { StyleSheet, View } from 'react-native';
-import { Text } from '@/components/Text';
-import { useCampaign, useCreateWasteCollection, useWasteItems } from '@/api/queries';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useCreateWasteCollection, useWasteItems } from '@/api/queries';
 import type { CampaignDetails, WasteItem } from '@/api/types';
-import { FormError, FormField, FormScroll } from '@/components/form';
-import { Button, Chip, EmptyState, ErrorState, Loading } from '@/components/ui';
-import { useTray } from '@/components/Tray';
+import { FormError } from '@/components/form';
+import { Icon } from '@/components/Icon';
+import { ManagedCampaign } from '@/components/ManagedCampaign';
+import { Screen } from '@/components/Screen';
+import { Text, TextInput } from '@/components/Text';
+import { Badge, Button, Card, Chip, EmptyState, ErrorState, Field, FieldLabel, Loading } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { campaignHasStarted } from '@/lib/domain';
-import { collectionForm, parseWeight, showServerError } from '@/lib/forms';
-import { colors, spacing } from '@/lib/theme';
+import { useFinishCampaign } from '@/hooks/useFinishCampaign';
+import { usePendingWeights } from '@/hooks/usePendingWeights';
+import { campaignHasStarted, errorMessage, formatKg } from '@/lib/domain';
+import { parseWeight, weightProblem } from '@/lib/forms';
+import { colors, palette, radius, spacing, type } from '@/lib/theme';
+import { wasteKind, wasteOrder } from '@/lib/waste';
 
-export default function CollectScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const campaignQuery = useCampaign(id);
-  const wasteQuery = useWasteItems();
-  const campaign = campaignQuery.data;
-  const waste = wasteQuery.data;
+type Category = { name: string; items: WasteItem[] };
 
-  if (campaignQuery.isPending || wasteQuery.isPending) return <Loading />;
-  if (!campaign || !waste) {
-    return (
-      <ErrorState
-        error={campaignQuery.error ?? wasteQuery.error}
-        onRetry={() => {
-          void campaignQuery.refetch();
-          void wasteQuery.refetch();
-        }}
-      />
-    );
+function groupByCategory(items: WasteItem[]): Category[] {
+  const groups = new Map<string, WasteItem[]>();
+  for (const item of items) {
+    const name = item.categoryName || 'Outros';
+    groups.set(name, [...(groups.get(name) ?? []), item]);
   }
-  if (!campaign.permissions.manage) {
-    return (
-      <EmptyState
-        icon="lock-closed-outline"
-        title="Sem permissão"
-        message="Só o organizador desta campanha ou um administrador pode registar recolhas."
-      />
-    );
-  }
-  if (!campaignHasStarted(campaign)) {
-    return (
-      <EmptyState
-        icon="time-outline"
-        title="Ainda não começou"
-        message="Só podes registar recolhas depois da data e hora de início da campanha."
-      />
-    );
-  }
-
-  return <CollectForm campaign={campaign} wasteItems={waste.items} />;
+  return [...groups].map(([name, list]) => ({ name, items: list })).sort((a, b) => wasteOrder(a.name) - wasteOrder(b.name));
 }
 
-function CollectForm({ campaign, wasteItems }: { campaign: CampaignDetails; wasteItems: WasteItem[] }) {
-  const create = useCreateWasteCollection();
+export default function CollectScreen() {
+  return <ManagedCampaign live>{(campaign) => <Collect campaign={campaign} />}</ManagedCampaign>;
+}
+
+function Collect({ campaign }: { campaign: CampaignDetails }) {
+  const { data, error, isPending, refetch } = useWasteItems();
+  const pending = usePendingWeights(campaign.id);
+  const finish = useFinishCampaign(campaign, pending.kg);
+  const [weighing, setWeighing] = useState<string | null>(null);
+
+  if (!data) return <Screen>{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (!campaignHasStarted(campaign)) {
+    return (
+      <Screen>
+        <EmptyState title="Ainda não começou" message="Só podes registar pesos depois da hora de início." />
+      </Screen>
+    );
+  }
+
+  const categories = groupByCategory(data.items);
+  const categoryOf = new Map(categories.flatMap((c) => c.items.map((item) => [item.id, c.name] as const)));
+  const weights = new Map(campaign.metrics.wasteByType.map((row) => [row.typeName, row.weightKg]));
+  for (const item of pending.waiting) {
+    const name = categoryOf.get(item.wasteId) ?? 'Outros';
+    weights.set(name, (weights.get(name) ?? 0) + item.actualWeightKg);
+  }
+  const total = Number(campaign.metrics.totalImpactWeightKg) + pending.kg;
+
+  if (weighing) {
+    return <Weigh campaign={campaign} categories={categories} weights={weights} total={total} selected={weighing} onSelect={setWeighing} onDone={() => setWeighing(null)} />;
+  }
+
+  const closed = ['concluida', 'cancelada'].includes(campaign.editStatus);
+  return (
+    <Screen
+      title="O que recolheram?"
+      right={
+        pending.items.length > 0 ? (
+          <Badge icon="cloud-upload" tone="sun" label={pending.items.length === 1 ? '1 peso por enviar' : `${pending.items.length} pesos por enviar`} style={{ alignSelf: 'center' }} />
+        ) : null
+      }
+      footer={
+        <>
+          <View style={styles.total}>
+            <Text style={type.label}>Total</Text>
+            <Text style={type.subheading}>{formatKg(total)}</Text>
+          </View>
+          {closed ? <Button title="Ver o resumo" onPress={() => router.replace(`/campaign/${campaign.id}/summary`)} /> : <Button title="Terminar" onPress={() => void finish.ask()} loading={finish.busy} />}
+        </>
+      }
+    >
+      <View style={styles.grid}>
+        {categories.map(({ name }) => {
+          const kg = weights.get(name) ?? 0;
+          const { icon, color } = wasteKind(name);
+          return (
+            <Card key={name} color={kg > 0 ? color : palette.neutral100} onPress={() => setWeighing(name)} label={`${name}, ${kg > 0 ? formatKg(kg) : 'por pesar'}`} style={styles.tile}>
+              <Icon name={icon} />
+              <View>
+                <Text style={type.bodyMedium}>{name}</Text>
+                <Text style={kg > 0 ? type.label : styles.soft}>{kg > 0 ? formatKg(kg) : 'Tocar para pesar'}</Text>
+              </View>
+            </Card>
+          );
+        })}
+      </View>
+      <Button title="Ver cada registo" variant="ghost" onPress={() => router.push({ pathname: '/campaign/[id]', params: { id: campaign.id, tab: 'collections' } })} />
+    </Screen>
+  );
+}
+
+type WeighProps = {
+  campaign: CampaignDetails;
+  categories: Category[];
+  weights: Map<string, number>;
+  total: number;
+  selected: string;
+  onSelect: (category: string) => void;
+  onDone: () => void;
+};
+
+function Weigh({ campaign, categories, weights, total, selected, onSelect, onDone }: WeighProps) {
   const userId = useAuth().profile?.id ?? '';
-  const tray = useTray();
-  const { control, handleSubmit, setError, formState } = useForm({
-    resolver: zodResolver(collectionForm),
-    defaultValues: {
-      // Com uma só praia não há nada para escolher.
-      beachId: campaign.beaches.length === 1 ? campaign.beaches[0].id : '',
-      wasteId: '',
-      quantity: '1',
-      weight: '',
-    },
-  });
+  const create = useCreateWasteCollection();
+  const [text, setText] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [itemId, setItemId] = useState<string | null>(null);
+  const [beachId, setBeachId] = useState(campaign.beaches[0]?.id);
+  const [error, setError] = useState<string | null>(null);
+  const category = categories.find((c) => c.name === selected) ?? categories[0];
+  const item = category.items.find((i) => i.id === itemId) ?? category.items[0];
+  const others = total - (weights.get(category.name) ?? 0);
 
-  // Agrupar o catálogo de resíduos por categoria.
-  const groups = useMemo(() => {
-    const map = new Map<string, WasteItem[]>();
-    for (const w of wasteItems) {
-      const key = w.categoryName || 'Outros';
-      map.set(key, [...(map.get(key) ?? []), w]);
-    }
-    return [...map.entries()];
-  }, [wasteItems]);
-
-  const submit = handleSubmit(async (values) => {
+  async function save(): Promise<boolean> {
+    const problem = weightProblem(text) ?? (quantity && !/^0*[1-9]\d*$/.test(quantity) ? 'A quantidade tem de ser um número inteiro.' : null);
+    setError(problem);
+    if (problem || !beachId) return false;
     try {
-      const result = await create.mutateAsync({
+      await create.mutateAsync({
         userId,
         campaignId: campaign.id,
         campaignTitle: campaign.title,
-        beachId: values.beachId,
-        beachName: campaign.beaches.find((b) => b.id === values.beachId)?.name ?? '',
-        wasteId: values.wasteId,
-        wasteName: wasteItems.find((w) => w.id === values.wasteId)?.name ?? '',
-        unitQuantity: Number(values.quantity),
-        actualWeightKg: parseWeight(values.weight),
+        beachId,
+        beachName: campaign.beaches.find((b) => b.id === beachId)?.name ?? '',
+        wasteId: item.id,
+        wasteName: item.name,
+        unitQuantity: Number(quantity) || 1,
+        actualWeightKg: parseWeight(text),
       });
-      router.back();
-      if (result === 'pending') {
-        // O iPhone não abre o painel enquanto este ecrã, que é um modal, está a sair.
-        setTimeout(() => {
-          void tray.success({ title: 'Guardada no telemóvel', message: 'É enviada sozinha quando houver ligação.' });
-        }, 600);
-      }
+      setText('');
+      setQuantity('');
+      return true;
     } catch (e) {
-      showServerError(e, values, setError);
+      setError(errorMessage(e));
+      return false;
     }
-  });
+  }
+
+  async function saveAndNext() {
+    if (!(await save())) return;
+    // Sugere o tipo seguinte ainda por pesar.
+    const next = categories.find((c) => c.name !== category.name && !weights.get(c.name));
+    if (next) onSelect(next.name);
+  }
 
   return (
-    <FormScroll contentContainerStyle={styles.container}>
-      <Text style={styles.label}>Praia</Text>
-      <Controller
-        control={control}
-        name="beachId"
-        render={({ field, fieldState }) => (
-          <>
-            <View style={styles.chips}>
-              {campaign.beaches.map((b) => (
-                <Chip key={b.id} label={b.name} selected={field.value === b.id} onPress={() => field.onChange(b.id)} />
-              ))}
-            </View>
-            <FormError style={styles.error}>{fieldState.error?.message}</FormError>
-          </>
-        )}
-      />
-
-      <Text style={styles.label}>Resíduo</Text>
-      <Controller
-        control={control}
-        name="wasteId"
-        render={({ field, fieldState }) => (
-          <>
-            {groups.map(([category, items]) => (
-              <View key={category} style={{ marginBottom: spacing.md }}>
-                <Text style={styles.category}>{category}</Text>
-                <View style={styles.chips}>
-                  {items.map((w) => (
-                    <Chip key={w.id} label={w.name} selected={field.value === w.id} onPress={() => field.onChange(w.id)} />
-                  ))}
-                </View>
-              </View>
-            ))}
-            <FormError style={styles.error}>{fieldState.error?.message}</FormError>
-          </>
-        )}
-      />
-
-      <View style={styles.inline}>
-        <View style={{ flex: 1 }}>
-          <FormField control={control} name="quantity" label="Quantidade (un.)" keyboardType="number-pad" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <FormField
-            control={control}
-            name="weight"
-            label="Peso real (kg)"
+    <Screen
+      title="Quanto pesou?"
+      leading="close"
+      onLeading={onDone}
+      form
+      footer={
+        <>
+          <Button title="Terminar" variant="ghost" onPress={() => void (text ? save().then((ok) => ok && onDone()) : onDone())} disabled={create.isPending} />
+          <Button title="Guardar e pesar outro" onPress={() => void saveAndNext()} loading={create.isPending} />
+        </>
+      }
+    >
+      <ChipRow>
+        {categories.map(({ name }) => (
+          <Chip key={name} label={name} selected={name === category.name} onPress={() => onSelect(name)} />
+        ))}
+      </ChipRow>
+      <Card color={error ? palette.coral100 : wasteKind(category.name).color} style={styles.weight}>
+        <View style={styles.weightRow}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder="0"
+            placeholderTextColor={palette.neutral700}
             keyboardType="decimal-pad"
-            placeholder="Ex.: 2,5"
+            autoFocus
+            maxLength={8}
+            accessibilityLabel={`Peso de ${category.name.toLowerCase()}, em quilos`}
+            style={[styles.weightInput, { width: Math.max(text.length, 1) * 30 + 12 }]}
           />
+          <Text style={type.number}>kg</Text>
         </View>
-      </View>
+        <Text style={type.body}>de {category.name.toLowerCase()}</Text>
+      </Card>
+      <FormError style={{ textAlign: 'center' }}>{error}</FormError>
+      {others > 0 ? <Text style={[styles.soft, { textAlign: 'center', marginBottom: spacing.lg }]}>Já registaste {formatKg(others)} de outros tipos.</Text> : null}
+      {category.items.length > 1 ? (
+        <>
+          <FieldLabel>O quê, ao certo</FieldLabel>
+          <ChipRow>
+            {category.items.map((i) => (
+              <Chip key={i.id} label={i.name} selected={i.id === item.id} onPress={() => setItemId(i.id)} />
+            ))}
+          </ChipRow>
+        </>
+      ) : null}
+      {campaign.beaches.length > 1 ? (
+        <>
+          <FieldLabel>Praia</FieldLabel>
+          <ChipRow>
+            {campaign.beaches.map((b) => (
+              <Chip key={b.id} label={b.name} selected={b.id === beachId} onPress={() => setBeachId(b.id)} />
+            ))}
+          </ChipRow>
+        </>
+      ) : null}
+      <Field label="Quantidade" optional value={quantity} onChangeText={setQuantity} keyboardType="number-pad" placeholder="Número de objetos ou sacos" />
+    </Screen>
+  );
+}
 
-      <FormError style={[styles.error, { textAlign: 'center' }]}>{formState.errors.root?.message}</FormError>
-      <Button title="Guardar recolha" icon="checkmark" onPress={submit} loading={formState.isSubmitting} />
-    </FormScroll>
+function ChipRow({ children }: { children: React.ReactNode }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipRow} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}>
+      {children}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, paddingBottom: 48 },
-  label: { fontSize: 16, fontWeight: '600', color: colors.text, marginBottom: spacing.sm, marginTop: spacing.sm },
-  category: { fontSize: 13, color: colors.muted, marginBottom: 6, textTransform: 'uppercase' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
-  inline: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
-  error: { color: colors.danger, marginBottom: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  tile: { flexGrow: 1, width: '48%', minHeight: 116, justifyContent: 'space-between', borderRadius: radius.lg },
+  soft: { ...type.small, color: colors.textSoft },
+  total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: spacing.sm },
+  chipRow: { flexGrow: 0, flexShrink: 0, marginHorizontal: -spacing.lg, marginBottom: spacing.lg },
+  weight: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.card, minHeight: 160, marginBottom: spacing.md },
+  weightRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  weightInput: { fontSize: 48, fontWeight: '500', letterSpacing: -0.96, color: colors.text, textAlign: 'right', padding: 0 },
 });

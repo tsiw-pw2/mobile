@@ -1,7 +1,4 @@
-// Design system partilhado com o frontend web (tsiw-pw2/web):
-// paleta Tailwind (neutral + blue), tipografia Inter, sombras e etiquetas do `style.css` e `tableValueBadge.ts`.
-
-// --- Paleta base (valores Tailwind v4 em hex) ---
+// Design system da Mariva (página "Design System" do Figma). Mudar aqui muda a app inteira.
 
 export const palette = {
   white: '#FFFFFF',
@@ -9,96 +6,86 @@ export const palette = {
   neutral100: '#F5F5F5',
   neutral200: '#E5E5E5',
   neutral300: '#D4D4D4',
-  neutral400: '#A3A3A3',
+  neutral400: '#A1A1A1',
   neutral500: '#737373',
   neutral600: '#525252',
   neutral700: '#404040',
   neutral800: '#262626',
   neutral900: '#171717',
   neutral950: '#0A0A0A',
-  blue50: '#EFF6FF',
-  blue100: '#DBEAFE',
-  blue500: '#3B82F6',
-  blue600: '#2563EB',
-  blue700: '#1D4ED8',
-  red50: '#FEF2F2',
-  red500: '#EF4444',
-  red600: '#DC2626',
-  emerald600: '#059669',
-  amber700: '#B45309',
-  teal600: '#0D9488',
-  // Cores da marca (LogoMark do web)
-  brandSky: '#56BEEE',
-  brandGreen: '#42DA54',
+  brand100: '#E1F2FF',
+  brand600: '#0068C6',
+  sky: '#5CBCFF',
+  sun100: '#FFF2D4',
+  sun: '#FFC64A',
+  sun800: '#7A4B00',
+  sand: '#FFE8B8',
+  coral100: '#FFE8E0',
+  coral200: '#FFD1C3',
+  coral: '#FF5A30',
+  coral600: '#C42B0A',
+  green100: '#DDF8EA',
+  green: '#14CC7C',
+  green700: '#00713F',
 };
-
-// --- Tokens semânticos usados pelos ecrãs ---
 
 export const colors = {
-  primary: palette.blue600,
-  primaryDark: palette.blue700,
-  primarySoft: palette.blue50,
-  teal: palette.teal600,
-  sand: '#FEF3C7',
   background: palette.white,
-  surface: palette.white,
-  surfaceMuted: palette.neutral50,
-  border: palette.neutral200,
-  text: palette.neutral950,
+  surface: palette.neutral100,
+  text: palette.neutral900,
   textSoft: palette.neutral600,
-  muted: palette.neutral500,
-  success: palette.emerald600,
-  warning: palette.amber700,
-  danger: palette.red600,
-  focus: palette.blue500,
-  chrome: palette.neutral950,
-  chromeBorder: palette.neutral900,
-  chromeMuted: palette.neutral400,
+  // Marcas de posição sobre neutral100: 4,5:1 ou mais.
+  placeholder: palette.neutral600,
+  action: palette.neutral900,
+  link: palette.brand600,
+  success: palette.green700,
+  danger: palette.coral600,
+  backdrop: 'rgba(23, 23, 23, 0.5)',
 };
-
-// --- Gradientes dos botões (Button.vue) ---
-
-export const gradients = {
-  primary: 'linear-gradient(180deg, #008BF8 0%, #2A4DEB 100%)',
-  secondary: `linear-gradient(180deg, ${palette.white} 0%, ${palette.neutral50} 100%)`,
-  danger: 'linear-gradient(180deg, #EF233C 0%, #D90429 100%)',
-};
-
-// --- Sombras (style.css: shadow-card, input-shadow, shadow-btn-*) ---
 
 export const shadows = {
-  card: `0px 2px 3px 0px rgba(0, 0, 0, 0.06), 0px 1px 2px 0px rgba(0, 0, 0, 0.24), 0px 0px 0px 1px ${palette.neutral200}`,
-  input: `0px 1px 2px 0px rgba(0, 0, 0, 0.24), 0px 0px 0px 1px ${palette.neutral200}`,
-  inputFocus: `0px 0px 0px 1.5px ${palette.blue500}`,
-  inputError: `0px 0px 0px 1.5px ${palette.red500}`,
-  btnPrimary:
-    '0px 1px 2px 0px rgba(28, 78, 244, 0.24), inset 0px -1px 0px 0px rgba(0, 0, 0, 0.16), inset 0px 1px 0px 0px rgba(255, 255, 255, 0.24)',
-  btnSecondary: `inset 0px 1px 1px 0px ${palette.white}, 0px 1px 1px 0px rgba(0, 0, 0, 0.06), 0px 1px 2px 0px rgba(0, 0, 0, 0.24), 0px 0px 0px 1px ${palette.neutral200}`,
-  btnDanger:
-    '0px 1px 2px 0px rgba(243, 76, 57, 0.24), inset 0px -1px 0px 0px rgba(0, 0, 0, 0.16), inset 0px 1px 0px 0px rgba(255, 255, 255, 0.24)',
-  navActive: 'inset 0px 1px 0px 0px rgba(255, 255, 255, 0.12), 0px 1px 2px 0px rgba(10, 10, 10, 0.24)',
+  // Tudo o que flutua sobre o mapa: folhas, pesquisa, barra e botões redondos.
+  elevated: '0px 2px 16px 0px rgba(23, 23, 23, 0.16)',
+  sheet: '0px -4px 24px 0px rgba(23, 23, 23, 0.16)',
 };
 
-// --- Etiquetas (tableValueBadge.ts: fundo 100 + texto 800) ---
-
+// Etiquetas: fundo claro e texto escuro da mesma cor.
 export const tones = {
-  neutral: { bg: '#F5F5F5', fg: '#404040' },
-  emerald: { bg: '#D1FAE5', fg: '#065F46' },
-  amber: { bg: '#FEF3C7', fg: '#78350F' },
-  sky: { bg: '#E0F2FE', fg: '#075985' },
-  teal: { bg: '#CCFBF1', fg: '#115E59' },
-  red: { bg: '#FEE2E2', fg: '#991B1B' },
-  violet: { bg: '#EDE9FE', fg: '#5B21B6' },
-  indigo: { bg: '#E0E7FF', fg: '#3730A3' },
+  neutral: { bg: palette.neutral200, fg: palette.neutral700 },
+  sky: { bg: palette.brand100, fg: '#00539E' },
+  sun: { bg: palette.sun100, fg: palette.sun800 },
+  coral: { bg: palette.coral100, fg: palette.coral600 },
+  green: { bg: palette.green100, fg: palette.green700 },
 } as const;
 
 export type Tone = keyof typeof tones;
 
-// --- Tipografia (Inter 400/500/600/700, como no web) ---
-
 export const fonts = { family: 'Inter' };
 
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
+const medium = { fontWeight: '500' } as const;
 
-// Web: rounded-sm (badges), rounded-lg (inputs/botões), rounded-2xl (painéis)
-export const radius = { xs: 4, sm: 8, md: 8, lg: 16, pill: 999 };
+export const type = {
+  number: { ...medium, fontSize: 48, lineHeight: 52, letterSpacing: -0.96 },
+  title: { ...medium, fontSize: 32, lineHeight: 36, letterSpacing: -0.64 },
+  heading: { ...medium, fontSize: 24, lineHeight: 28, letterSpacing: -0.48 },
+  subheading: { ...medium, fontSize: 20, lineHeight: 24, letterSpacing: -0.4 },
+  label: { ...medium, fontSize: 18, lineHeight: 24, letterSpacing: -0.36 },
+  body: { fontSize: 16, lineHeight: 24 },
+  bodyMedium: { ...medium, fontSize: 16, lineHeight: 24 },
+  small: { fontSize: 14, lineHeight: 20 },
+  smallMedium: { ...medium, fontSize: 14, lineHeight: 20 },
+  caption: { ...medium, fontSize: 12, lineHeight: 16 },
+} as const;
+
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
+
+export const radius = { md: 16, lg: 24, card: 28, sheet: 32, pill: 999 };
+
+// Altura dos botões e dos campos de texto.
+export const CONTROL_HEIGHT = 52;
+
+// Maior corpo de letra em que `text` cabe numa linha com esta largura (letra média, largura estimada por carácter).
+export const fitFont = (text: string, width: number, max: number) => {
+  const fontSize = Math.min(max, Math.floor(width / (Math.max(text.length, 1) * 0.58)));
+  return { fontSize, lineHeight: Math.round(fontSize * 1.12), letterSpacing: fontSize * -0.03 };
+};

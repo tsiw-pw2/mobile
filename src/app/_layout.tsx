@@ -1,8 +1,6 @@
 import {
   Inter_400Regular,
   Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
 } from '@expo-google-fonts/inter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
@@ -17,43 +15,26 @@ import { queryClient } from '@/api/queryClient';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { useTwist } from '@/hooks/useTwist';
 import { consumePendingRedirect } from '@/lib/authRedirect';
-import { canManage } from '@/lib/domain';
+import { canManage, roleOf } from '@/lib/domain';
 import { TrayProvider, useTray } from '@/components/Tray';
 import { PendingSync } from '@/components/PendingSync';
+import { ReminderSync } from '@/components/ReminderSync';
 import { BrandSplash } from '@/components/BrandSplash';
-import { colors, fonts, palette } from '@/lib/theme';
+import { colors, fonts } from '@/lib/theme';
 
 // Mantém o splash nativo até o splash animado (BrandSplash) estar desenhado por cima.
 void SplashScreen.preventAutoHideAsync();
 
-// Inter com os quatro pesos usados no web, registada como uma só família (SDK 58+).
+// Inter registada como uma só família (SDK 58+).
 const INTER_FAMILY = [
   {
     fontFamily: fonts.family,
     fontDefinitions: [
       { path: Inter_400Regular, weight: 400 as const },
       { path: Inter_500Medium, weight: 500 as const },
-      { path: Inter_600SemiBold, weight: 600 as const },
-      { path: Inter_700Bold, weight: 700 as const },
     ],
   },
 ];
-
-// Cabeçalho escuro como o AppHeader do web.
-const darkHeader = {
-  headerStyle: { backgroundColor: colors.chrome },
-  headerTintColor: palette.white,
-  headerTitleStyle: { fontFamily: fonts.family, fontWeight: '600' as const, fontSize: 16, color: palette.white },
-  headerShadowVisible: false,
-};
-
-// Ecrãs públicos (login/registo) em fundo branco, como o PublicPageShell.
-const lightHeader = {
-  headerStyle: { backgroundColor: palette.white },
-  headerTintColor: palette.neutral950,
-  headerTitleStyle: { fontFamily: fonts.family, fontWeight: '600' as const, fontSize: 16, color: palette.neutral950 },
-  headerShadowVisible: false,
-};
 
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { ready, profile } = useAuth();
@@ -66,6 +47,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
       <AfterLoginRedirect signedIn={signedIn} />
       <SessionExpiredNotice />
       {profile ? <PendingSync userId={profile.id} /> : null}
+      {profile ? <ReminderSync /> : null}
       <Navigator signedIn={signedIn} />
     </>
   );
@@ -117,41 +99,52 @@ function SessionExpiredNotice() {
 
 function Navigator({ signedIn }: { signedIn: boolean }) {
   const { profile } = useAuth();
-  const pathname = usePathname();
-  const onPublicPage = pathname === '/login' || pathname === '/register';
   return (
     <>
-      <StatusBar style={onPublicPage ? 'dark' : 'light'} />
-      <Stack
-        screenOptions={{
-          ...darkHeader,
-          contentStyle: { backgroundColor: colors.background },
-          headerBackTitle: 'Voltar',
-          // Sem transições entre páginas.
-          animation: 'none',
-        }}
-      >
-        {/* Página inicial (mapa) acessível sem sessão iniciada. */}
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: { backgroundColor: colors.chrome } }} />
+      <StatusBar style="dark" />
+      {/* Cada ecrã desenha o seu topo (components/Screen.tsx). Sem transições entre páginas. */}
+      <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: colors.background } }}>
+        {/* O mapa e o registo são públicos. O registo continua aberto depois de criar a conta, para fazer a inscrição. */}
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="register" />
         <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="login" options={{ ...lightHeader, title: '' }} />
-          <Stack.Screen name="register" options={{ ...lightHeader, title: 'Criar conta' }} />
+          <Stack.Screen name="login" />
         </Stack.Protected>
         <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="campaign/[id]/index" options={{ title: 'Campanha' }} />
-          <Stack.Screen name="campaign/[id]/collect" options={{ ...lightHeader, title: 'Registar recolha', presentation: 'modal' }} />
-          <Stack.Screen name="campaign/[id]/edit" options={{ ...lightHeader, title: 'Editar campanha', presentation: 'modal' }} />
+          <Stack.Screen name="campaign/[id]/index" />
+          <Stack.Screen name="campaign/[id]/result" />
+          <Stack.Screen name="campaign/[id]/postcard" />
+          <Stack.Screen name="campaign/[id]/story" />
+          <Stack.Screen name="presence/index" />
+          <Stack.Screen name="reminders" />
+          <Stack.Screen name="year" />
+          <Stack.Screen name="profile/edit" />
+          <Stack.Screen name="profile/impact" />
+          <Stack.Screen name="profile/cleanups" />
+          <Stack.Screen name="profile/pending" />
+          <Stack.Screen name="profile/password" />
+          <Stack.Screen name="profile/reminders" />
+          <Stack.Screen name="profile/organize" />
+          <Stack.Screen name="profile/delete" />
           <Stack.Protected guard={canManage(profile)}>
-            {/* Não são modais: o painel de confirmação não abre por cima de um modal no iPhone. */}
-            <Stack.Screen name="beach/new" options={{ title: 'Nova praia' }} />
-            <Stack.Screen name="beach/[id]" options={{ title: 'Editar praia' }} />
-            <Stack.Screen name="campaign/new" options={{ ...lightHeader, title: 'Nova campanha', presentation: 'modal' }} />
+            <Stack.Screen name="numbers" />
+            <Stack.Screen name="beach/new" />
+            <Stack.Screen name="beach/[id]" />
+            <Stack.Screen name="campaign/new" />
+            <Stack.Screen name="campaign/[id]/edit" />
+            <Stack.Screen name="campaign/[id]/published" />
+            <Stack.Screen name="campaign/[id]/day" />
+            <Stack.Screen name="campaign/[id]/checkin" />
+            <Stack.Screen name="campaign/[id]/people" />
+            <Stack.Screen name="campaign/[id]/collect" />
+            <Stack.Screen name="campaign/[id]/summary" />
           </Stack.Protected>
-          <Stack.Screen name="profile/edit" options={{ title: 'Editar perfil' }} />
-          <Stack.Screen name="profile/impact" options={{ title: 'O meu impacto' }} />
-          <Stack.Screen name="profile/pending" options={{ title: 'Recolhas por enviar' }} />
-          <Stack.Screen name="profile/password" options={{ title: 'Alterar palavra-passe' }} />
-          <Stack.Screen name="presence/index" options={{ title: 'Presença' }} />
+          <Stack.Protected guard={roleOf(profile) === 'admin'}>
+            <Stack.Screen name="requests" />
+            <Stack.Screen name="people/[id]/index" />
+            <Stack.Screen name="people/[id]/block" />
+            <Stack.Screen name="people/[id]/campaigns" />
+          </Stack.Protected>
         </Stack.Protected>
       </Stack>
     </>

@@ -3,15 +3,16 @@ import type { ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import type { Beach, BeachDraft } from '@/api/types';
-import { FormError, FormField, FormScroll } from '@/components/form';
+import { FormError, FormField } from '@/components/form';
 import { LocationPicker } from '@/components/LocationPicker';
-import { Text } from '@/components/Text';
-import { Button, Chip } from '@/components/ui';
+import { Screen } from '@/components/Screen';
+import { Button, Chip, FieldLabel } from '@/components/ui';
 import { DISTRICTS, districtCodeFromLabel } from '@/lib/domain';
 import { beachForm, parseCoordinate, showServerError } from '@/lib/forms';
-import { colors, spacing } from '@/lib/theme';
+import { spacing } from '@/lib/theme';
 
 type Props = {
+  title: string;
   beach?: Beach;
   submitLabel: string;
   onSubmit: (draft: BeachDraft) => Promise<void>;
@@ -19,7 +20,7 @@ type Props = {
   children?: ReactNode;
 };
 
-export function BeachForm({ beach, submitLabel, onSubmit, children }: Props) {
+export function BeachForm({ title, beach, submitLabel, onSubmit, children }: Props) {
   const { control, handleSubmit, setError, setValue, formState } = useForm({
     resolver: zodResolver(beachForm),
     defaultValues: {
@@ -51,11 +52,11 @@ export function BeachForm({ beach, submitLabel, onSubmit, children }: Props) {
   }
 
   return (
-    <FormScroll contentContainerStyle={styles.container}>
+    <Screen title={title} form footer={<Button title={submitLabel} onPress={() => void submit()} loading={formState.isSubmitting} />}>
       <FormField control={control} name="name" label="Nome" placeholder="Praia de Matosinhos" />
       <FormField control={control} name="municipality" label="Concelho" placeholder="Matosinhos" />
 
-      <Text style={styles.label}>Distrito</Text>
+      <FieldLabel>Distrito</FieldLabel>
       <Controller
         control={control}
         name="district"
@@ -66,7 +67,7 @@ export function BeachForm({ beach, submitLabel, onSubmit, children }: Props) {
                 <Chip key={d.code} label={d.label} selected={field.value === d.code} onPress={() => field.onChange(d.code)} />
               ))}
             </View>
-            <FormError style={styles.error}>{fieldState.error?.message}</FormError>
+            <FormError>{fieldState.error?.message}</FormError>
           </>
         )}
       />
@@ -82,17 +83,13 @@ export function BeachForm({ beach, submitLabel, onSubmit, children }: Props) {
         </View>
       </View>
 
-      <FormError style={[styles.error, { textAlign: 'center' }]}>{formState.errors.root?.message}</FormError>
-      <Button title={submitLabel} icon="checkmark" onPress={submit} loading={formState.isSubmitting} />
+      <FormError>{formState.errors.root?.message}</FormError>
       {children}
-    </FormScroll>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, paddingBottom: 48 },
   inline: { flexDirection: 'row', gap: spacing.md },
-  label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
-  error: { color: colors.danger, fontSize: 13, marginBottom: spacing.md },
 });

@@ -1,89 +1,39 @@
-import { Ionicons } from '@expo/vector-icons';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '@/components/Text';
-import {
-  useComments,
-  useDeleteWasteCollection,
-  usePatchRegistration,
-  usePendingCollections,
-  usePostComment,
-  useRegistrations,
-  useSetCommentVisibility,
-  useWasteCollections,
-} from '@/api/queries';
-import type { CampaignDetails, Comment, Registration, WasteCollection } from '@/api/types';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useComments, useDeleteWasteCollection, usePostComment, useSetCommentVisibility, useWasteCollections } from '@/api/queries';
+import type { CampaignDetails, Comment, WasteCollection } from '@/api/types';
+import { MiniAwning } from '@/components/Awning';
 import { PendingCollectionCard } from '@/components/PendingCollectionCard';
-import { SegmentedTabs, TabPanel } from '@/components/SegmentedTabs';
+import { SegmentedTabs } from '@/components/SegmentedTabs';
+import { Text, TextInput } from '@/components/Text';
 import { useTray } from '@/components/Tray';
-import { Avatar, Badge, Button, Card } from '@/components/ui';
+import { Avatar, Button, Card, IconButton } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import {
-  errorMessage,
-  formatDateTime,
-  formatKg,
-  registrationStatusTone,
-  registrationStatusLabel,
-} from '@/lib/domain';
-import { colors, palette, spacing } from '@/lib/theme';
+import { usePendingWeights } from '@/hooks/usePendingWeights';
+import { errorMessage, formatDateTime, formatKg, placeLabel } from '@/lib/domain';
+import { colors, spacing, type } from '@/lib/theme';
 
-type TabKey = 'beaches' | 'collections' | 'comments' | 'registrations';
+export type CampaignTab = 'comments' | 'collections' | 'beaches';
 
-type Props = {
-  campaign: CampaignDetails;
-};
-
-export function CampaignTabs({ campaign }: Props) {
+// O que está ligado à campanha. A API diz, por `permissions`, o que cada pessoa pode ver.
+export function CampaignTabs({ campaign, initial }: { campaign: CampaignDetails; initial?: CampaignTab }) {
   const { permissions } = campaign;
-  const [selectedTab, setTab] = useState<TabKey>('beaches');
-  // Abas já abertas ficam montadas (escondidas) para não recarregar nem encolher a página.
-  const [visited, setVisited] = useState<Set<TabKey>>(() => new Set(['beaches']));
-  // Altura reservada ao trocar de aba: evita que o ScrollView encolha e salte para o topo.
-  const [minHeight, setMinHeight] = useState(0);
-  const panelHeight = useRef(0);
-  // Lado de onde entra o painel: direita ao avançar, esquerda ao recuar.
-  const [from, setFrom] = useState<1 | -1>(1);
-
-  const tabs: { key: TabKey; label: string }[] = [
-    { key: 'beaches', label: `Praias (${campaign.beaches.length})` },
-    ...(permissions.collections ? [{ key: 'collections' as const, label: 'Recolhas' }] : []),
+  const [chosen, setChosen] = useState<CampaignTab | undefined>(initial);
+  const tabs: { key: CampaignTab; label: string }[] = [
     ...(permissions.comments ? [{ key: 'comments' as const, label: 'Comentários' }] : []),
-    ...(permissions.registrations ? [{ key: 'registrations' as const, label: 'Inscrições' }] : []),
+    ...(permissions.collections ? [{ key: 'collections' as const, label: 'Recolhas' }] : []),
+    { key: 'beaches', label: campaign.beaches.length === 1 ? 'Praia' : `Praias (${campaign.beaches.length})` },
   ];
-  // Se a aba aberta deixar de ser permitida (ex.: inscrição cancelada), voltar às praias.
-  const tab = tabs.some((t) => t.key === selectedTab) ? selectedTab : 'beaches';
-
-  function select(key: TabKey) {
-    if (key === tab) return;
-    setMinHeight(panelHeight.current);
-    setFrom(tabs.findIndex((t) => t.key === key) > tabs.findIndex((t) => t.key === tab) ? 1 : -1);
-    setVisited((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
-    setTab(key);
-  }
-
-  function panel(key: TabKey, content: ReactNode) {
-    if (!visited.has(key) || !tabs.some((t) => t.key === key)) return null;
-    return (
-      <TabPanel key={key} active={tab === key} from={from} onLayout={(e) => (panelHeight.current = e.nativeEvent.layout.height)}>
-        {content}
-      </TabPanel>
-    );
-  }
+  // Se o separador aberto deixar de ser permitido (ex.: inscrição cancelada), abre o primeiro.
+  const tab = tabs.find((t) => t.key === chosen)?.key ?? tabs[0].key;
 
   return (
     <View style={{ marginTop: spacing.xl }}>
-      <SegmentedTabs tabs={tabs} selected={tab} onSelect={select} style={{ marginBottom: spacing.lg }} />
-
-      <View style={{ minHeight }}>
-        {panel('beaches', <BeachesTab campaign={campaign} />)}
-        {panel(
-          'collections',
-          <CollectionsTab campaignId={campaign.id} canDelete={permissions.manage} />,
-        )}
-        {panel('comments', <CommentsTab campaign={campaign} isManager={permissions.manage} />)}
-        {panel('registrations', <RegistrationsTab campaignId={campaign.id} />)}
-      </View>
+      <SegmentedTabs tabs={tabs} selected={tab} onSelect={setChosen} />
+      {tab === 'comments' ? <CommentsTab campaign={campaign} isManager={permissions.manage} /> : null}
+      {tab === 'collections' ? <CollectionsTab campaignId={campaign.id} canDelete={permissions.manage} /> : null}
+      {tab === 'beaches' ? <BeachesTab campaign={campaign} /> : null}
     </View>
   );
 }
@@ -93,12 +43,12 @@ export function CampaignTabs({ campaign }: Props) {
 type ListQuery<T> = UseInfiniteQueryResult<{ items: T[]; total: number }, Error>;
 
 function ListState<T>({ list, emptyText }: { list: ListQuery<T>; emptyText: string }) {
-  if (list.isPending) return <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.primary} />;
+  if (list.isPending) return <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.text} />;
   if (!list.data) {
     return (
       <>
         <Text style={styles.error}>{errorMessage(list.error)}</Text>
-        <Button title="Tentar novamente" small variant="secondary" onPress={() => void list.refetch()} style={{ alignSelf: 'center' }} />
+        <Button title="Tentar outra vez" small variant="secondary" onPress={() => void list.refetch()} style={{ alignSelf: 'center' }} />
       </>
     );
   }
@@ -111,7 +61,7 @@ function LoadMore<T>({ list }: { list: ListQuery<T> }) {
   if (!list.hasNextPage) return null;
   return (
     <Button
-      title="Carregar mais"
+      title="Ver mais"
       small
       variant="secondary"
       loading={list.isFetchingNextPage}
@@ -129,10 +79,10 @@ function BeachesTab({ campaign }: { campaign: CampaignDetails }) {
     <View style={styles.list}>
       {campaign.beaches.map((b) => (
         <Card key={b.id} style={styles.row}>
-          <Ionicons name="umbrella-outline" size={22} color={colors.primary} />
+          <MiniAwning name={b.name} size={36} />
           <View style={{ flex: 1 }}>
             <Text style={styles.rowTitle}>{b.name}</Text>
-            <Text style={styles.rowSub}>{[b.parish, b.municipality, b.district].filter(Boolean).join(', ')}</Text>
+            <Text style={styles.rowSub}>{[b.parish, placeLabel(b)].filter(Boolean).join(', ')}</Text>
           </View>
         </Card>
       ))}
@@ -145,20 +95,18 @@ function BeachesTab({ campaign }: { campaign: CampaignDetails }) {
 function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDelete: boolean }) {
   const tray = useTray();
   const list = useWasteCollections(campaignId);
-  const userId = useAuth().profile?.id ?? '';
-  const pending = usePendingCollections(userId).data?.filter((item) => item.campaignId === campaignId) ?? [];
+  const pending = usePendingWeights(campaignId).items;
   const deleteCollection = useDeleteWasteCollection();
 
   function remove(item: WasteCollection) {
     void tray.ask({
-      title: 'Eliminar recolha?',
+      title: 'Eliminar este peso?',
       message: `O registo de ${item.waste?.name ?? 'resíduo'} deixa de contar para a campanha.`,
-      icon: 'trash-outline',
       confirmLabel: 'Eliminar',
       destructive: true,
       run: async () => {
         await deleteCollection.mutateAsync({ campaignId, collectionId: item.id });
-        return { title: 'Recolha eliminada' };
+        return { title: 'Peso eliminado' };
       },
     });
   }
@@ -169,29 +117,25 @@ function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDele
         <PendingCollectionCard key={item.id} item={item} />
       ))}
       {pending.length > 0 && list.data?.items.length === 0 ? null : (
-        <ListState list={list} emptyText="Ainda não há recolhas registadas." />
+        <ListState list={list} emptyText="Ainda não há pesos registados." />
       )}
       {list.data?.items.map((c) => {
           const weight = c.actualWeightKg ?? c.estimatedWeightKg;
           return (
             <Card key={c.id} style={styles.row}>
-              <Ionicons name="trash-bin-outline" size={22} color={palette.neutral700} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>
-                  {c.unitQuantity} × {c.waste?.name ?? 'Resíduo'}
+                  {c.waste?.name ?? 'Resíduo'}{weight ? `, ${formatKg(weight)}${c.actualWeightKg ? '' : ' (estimado)'}` : ''}
                 </Text>
                 <Text style={styles.rowSub}>
-                  {c.beach?.name ?? '—'}
-                  {weight ? ` · ${formatKg(weight)}${c.actualWeightKg ? '' : ' (estimado)'}` : ''}
+                  {[c.beach?.name, c.unitQuantity > 1 ? `${c.unitQuantity} unidades` : null].filter(Boolean).join(', ')}
                 </Text>
                 <Text style={styles.rowMeta}>
-                  {c.recordedBy?.name ?? '—'} · {formatDateTime(c.createdAt)}
+                  {[c.recordedBy?.name, formatDateTime(c.createdAt)].filter(Boolean).join(', ')}
                 </Text>
               </View>
               {canDelete ? (
-                <Pressable onPress={() => remove(c)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Eliminar recolha">
-                  <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                </Pressable>
+                <IconButton icon="trash-2" label="Eliminar peso" onPress={() => remove(c)} />
               ) : null}
             </Card>
           );
@@ -237,13 +181,14 @@ function CommentsTab({ campaign, isManager }: { campaign: CampaignDetails; isMan
           <TextInput
             value={text}
             onChangeText={setText}
-            placeholder="Partilha como correu a limpeza…"
-            placeholderTextColor={colors.muted}
+            placeholder="Conta como correu"
+            placeholderTextColor={colors.placeholder}
             multiline
             maxLength={8000}
+            accessibilityLabel="Escrever comentário"
             style={styles.commentInput}
           />
-          <Button title="Publicar" small icon="send" onPress={send} loading={post.isPending} disabled={!text.trim()} style={{ alignSelf: 'flex-end' }} />
+          <Button title="Publicar" small onPress={() => void send()} loading={post.isPending} disabled={!text.trim()} style={{ alignSelf: 'flex-end' }} />
         </Card>
       ) : null}
 
@@ -262,14 +207,7 @@ function CommentsTab({ campaign, isManager }: { campaign: CampaignDetails; isMan
                   <Text style={styles.rowMeta}>{formatDateTime(c.createdAt)}</Text>
                 </View>
                 {isManager ? (
-                  <Pressable
-                    onPress={() => toggleVisibility(c)}
-                    hitSlop={12}
-                    accessibilityRole="button"
-                    accessibilityLabel={hidden ? 'Mostrar comentário' : 'Ocultar comentário'}
-                  >
-                    <Ionicons name={hidden ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
-                  </Pressable>
+                  <IconButton icon={hidden ? 'eye-off' : 'eye'} label={hidden ? 'Mostrar comentário' : 'Ocultar comentário'} onPress={() => void toggleVisibility(c)} />
                 ) : null}
               </View>
               <Text style={styles.commentBody}>{c.body}</Text>
@@ -281,75 +219,16 @@ function CommentsTab({ campaign, isManager }: { campaign: CampaignDetails; isMan
   );
 }
 
-// --- Inscrições (organizador / admin) ---
-
-function RegistrationsTab({ campaignId }: { campaignId: string }) {
-  const tray = useTray();
-  const list = useRegistrations(campaignId);
-  const patchRegistration = usePatchRegistration();
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  async function patch(r: Registration, body: { status?: number; attendance?: boolean | null }) {
-    setBusyId(r.id);
-    try {
-      await patchRegistration.mutateAsync({ campaignId, registrationId: r.id, body });
-    } catch (e) {
-      tray.error(e);
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  return (
-    <View style={styles.list}>
-      <ListState list={list} emptyText="Ainda não há inscrições." />
-      {list.data?.items.map((r) => (
-          <Card key={r.id}>
-            <View style={styles.commentHeader}>
-              <Avatar name={r.user?.name ?? '?'} size={36} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>{r.user?.name ?? 'Voluntário'}</Text>
-                <Text style={styles.rowMeta}>{r.user?.email}</Text>
-              </View>
-              <Badge label={registrationStatusLabel(r.status)} tone={registrationStatusTone(r.status)} />
-            </View>
-            <View style={styles.regActions}>
-              {busyId === r.id ? (
-                <ActivityIndicator color={colors.primary} />
-              ) : (
-                <>
-                  {r.status !== 1 ? <Button title="Confirmar" small icon="checkmark" onPress={() => patch(r, { status: 1 })} /> : null}
-                  {r.status !== 2 ? <Button title="Recusar" small variant="danger" onPress={() => patch(r, { status: 2 })} /> : null}
-                  {r.status === 1 ? (
-                    <Button
-                      title={r.attendance ? 'Presente' : 'Marcar presença'}
-                      small
-                      variant={r.attendance ? 'primary' : 'secondary'}
-                      icon={r.attendance ? 'checkmark-done' : 'person-outline'}
-                      onPress={() => patch(r, { attendance: !r.attendance })}
-                    />
-                  ) : null}
-                </>
-              )}
-            </View>
-          </Card>
-        ))}
-      <LoadMore list={list} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  list: { gap: spacing.sm, marginTop: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
-  rowTitle: { fontWeight: '600', color: colors.text, fontSize: 15 },
-  rowSub: { color: colors.textSoft, fontSize: 13, marginTop: 2 },
-  rowMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  error: { color: colors.danger, textAlign: 'center', marginTop: spacing.lg },
-  empty: { color: colors.muted, textAlign: 'center', marginTop: spacing.lg },
-  comment: { padding: spacing.md },
-  commentHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  commentBody: { color: colors.text, fontSize: 15, lineHeight: 21, marginTop: spacing.sm },
-  commentInput: { minHeight: 70, fontSize: 15, color: colors.text, textAlignVertical: 'top', marginBottom: spacing.sm },
-  regActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  list: { gap: spacing.sm, marginTop: spacing.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  rowTitle: { ...type.bodyMedium },
+  rowSub: { ...type.small, color: colors.textSoft },
+  rowMeta: { ...type.small, color: colors.textSoft },
+  error: { ...type.body, color: colors.danger, textAlign: 'center', marginTop: spacing.lg },
+  empty: { ...type.body, color: colors.textSoft, textAlign: 'center', marginTop: spacing.lg },
+  comment: { gap: spacing.sm },
+  commentHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  commentBody: { ...type.body },
+  commentInput: { minHeight: 70, fontSize: 16, color: colors.text, textAlignVertical: 'top', marginBottom: spacing.sm },
 });

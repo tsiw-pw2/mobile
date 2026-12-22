@@ -1,21 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { Mascot } from '@/components/Mascot';
 import { Text } from '@/components/Text';
+import { palette, type } from '@/lib/theme';
 
-const LOGO = require('../../assets/splash-icon.png');
-
-// Cores da cena de praia. SKY_TOP tem de ser igual ao `backgroundColor` do expo-splash-screen no app.json,
-// para a passagem do splash nativo para este ser invisível.
-const SKY_TOP = '#7DD3FC';
-const SKY_BOTTOM = '#E0F2FE';
-const SEA_FAR = '#0EA5E9';
-const SEA_NEAR = '#0284C7';
-const FOAM = '#F0F9FF';
-const SAND = '#F6DDA6';
-const SAND_DARK = '#E9C987';
-const SUN = '#FDE68A';
-// Mesmo tamanho que `imageWidth` no app.json.
+// Tem de ser igual ao `backgroundColor` do expo-splash-screen no app.json, para a passagem não se notar.
+const SKY = palette.sun;
 const LOGO_SIZE = 120;
 
 // Onda repetida (comprimento `wl`) com o dobro da largura do ecrã, para deslizar em loop sem cortes.
@@ -51,7 +42,7 @@ function Wave({ width, height, top, amp, wl, color, opacity = 1, duration, rever
   );
 }
 
-// Splash da marca: céu, sol, mar com ondas e areia, com o logótipo ao centro (como o splash nativo).
+// Splash da marca: sol, mar com ondas e areia, com a mascote ao centro.
 // No Expo Go o splash nativo não aparece, por isso é este que se vê; nas builds segue-se ao nativo sem salto.
 export function BrandSplash({ ready, onShown }: { ready: boolean; onShown?: () => void }) {
   const { width, height } = useWindowDimensions();
@@ -90,32 +81,25 @@ export function BrandSplash({ ready, onShown }: { ready: boolean; onShown?: () =
 
   return (
     <Animated.View pointerEvents={done ? 'none' : 'auto'} style={[styles.container, { opacity }]}>
-      {/* Céu e sol */}
+      {/* Sol */}
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={SKY_TOP} />
-            <Stop offset="0.65" stopColor={SKY_BOTTOM} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width={width} height={height} fill="url(#sky)" />
-        <Circle cx={width * 0.8} cy={height * 0.16} r={48} fill="#FFFFFF" opacity={0.35} />
-        <Circle cx={width * 0.8} cy={height * 0.16} r={32} fill={SUN} />
+        <Circle cx={width * 0.8} cy={height * 0.16} r={36} fill={palette.sun100} />
       </Svg>
 
       {/* Mar (três camadas de ondas) e areia com espuma na rebentação */}
       <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateY: sceneY }] }]} pointerEvents="none">
-        <Wave width={width} height={height} top={seaTop} amp={8} wl={160} color={SEA_FAR} opacity={0.55} duration={7000} reverse />
-        <Wave width={width} height={height} top={seaTop + 18} amp={10} wl={220} color={SEA_FAR} duration={5200} />
-        <Wave width={width} height={height} top={seaTop + 46} amp={9} wl={180} color={SEA_NEAR} duration={4200} reverse />
-        <Wave width={width} height={height} top={sandTop - 6} amp={7} wl={140} color={FOAM} opacity={0.9} duration={3600} />
-        <Wave width={width} height={height} top={sandTop} amp={6} wl={260} color={SAND} duration={9000} reverse />
-        <View style={[styles.sandShade, { top: sandTop + 40, width }]} />
+        <Wave width={width} height={height} top={seaTop} amp={8} wl={160} color={palette.sky} opacity={0.5} duration={7000} reverse />
+        <Wave width={width} height={height} top={seaTop + 18} amp={10} wl={220} color={palette.sky} duration={5200} />
+        <Wave width={width} height={height} top={seaTop + 46} amp={9} wl={180} color={palette.sky} duration={4200} reverse />
+        <Wave width={width} height={height} top={sandTop - 6} amp={7} wl={140} color={palette.white} duration={3600} />
+        <Wave width={width} height={height} top={sandTop} amp={6} wl={260} color={palette.sand} duration={9000} reverse />
       </Animated.View>
 
-      {/* Logótipo (mesma posição e tamanho do splash nativo) e nome */}
+      {/* Mascote e nome */}
       <Animated.View style={[styles.center, { transform: [{ translateY: logoY }] }]}>
-        <Image source={LOGO} style={styles.logo} onLoadEnd={onShown} accessibilityIgnoresInvertColors />
+        <View onLayout={onShown}>
+          <Mascot size={LOGO_SIZE} />
+        </View>
       </Animated.View>
       <Animated.View style={[styles.titleWrap, { top: height / 2 + LOGO_SIZE / 2 + 16, opacity: titleOpacity }]}>
         <Text style={styles.title}>Mariva</Text>
@@ -126,11 +110,9 @@ export function BrandSplash({ ready, onShown }: { ready: boolean; onShown?: () =
 }
 
 const styles = StyleSheet.create({
-  container: { ...StyleSheet.absoluteFill, zIndex: 100, backgroundColor: SKY_TOP, overflow: 'hidden' },
+  container: { ...StyleSheet.absoluteFill, zIndex: 100, backgroundColor: SKY, overflow: 'hidden' },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: LOGO_SIZE, height: LOGO_SIZE },
   titleWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  title: { fontSize: 30, lineHeight: 36, fontWeight: '700', color: '#0C4A6E', letterSpacing: -0.5 },
-  subtitle: { fontSize: 15, lineHeight: 20, fontWeight: '500', color: '#0369A1', marginTop: 2 },
-  sandShade: { position: 'absolute', left: 0, bottom: 0, backgroundColor: SAND_DARK, opacity: 0.35 },
+  title: { ...type.title },
+  subtitle: { ...type.body },
 });

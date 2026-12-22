@@ -16,7 +16,7 @@ function hasValidAge(iso: string): boolean {
 const birthDate = z
   .string()
   .refine(hasValidAge, { error: 'Data de nascimento inválida.', abort: true })
-  .refine((iso) => (ageFromBirthDate(iso) ?? 0) >= MIN_AGE, `Precisas de ter pelo menos ${MIN_AGE} anos.`);
+  .refine((iso) => (ageFromBirthDate(iso) ?? 0) >= MIN_AGE, `Ainda não tens ${MIN_AGE} anos.`);
 
 // --- Conta ---
 
@@ -25,22 +25,17 @@ export const loginForm = z.object({
   password: z.string().min(1, 'Indica a palavra-passe.'),
 });
 
-export const registerForm = z
-  .object({
-    name: z.string().trim().min(2, 'Indica o teu nome.').max(150, 'O nome é demasiado longo.'),
-    email,
-    birthDate: z.string().min(1, { error: 'Indica a data de nascimento.', abort: true }).pipe(birthDate),
-    password: newPassword,
-    confirm: z.string(),
-  })
-  .refine((v) => v.confirm === v.password, {
-    path: ['confirm'],
-    error: 'As palavras-passe não coincidem.',
-    when: () => true,
-  });
+export const registerForm = z.object({
+  name: z.string().trim().min(2, 'Escreve o teu nome.').max(150, 'O nome é demasiado longo.'),
+  email,
+  birthDate: z.string().min(1, { error: 'Escolhe a data de nascimento.', abort: true }).pipe(birthDate),
+  password: newPassword,
+});
+
+export type RegisterValues = z.infer<typeof registerForm>;
 
 export const profileForm = z.object({
-  name: z.string().trim().min(1, 'Indica o teu nome.').max(150, 'O nome é demasiado longo.'),
+  name: z.string().trim().min(1, 'Escreve o teu nome.').max(150, 'O nome é demasiado longo.'),
   email,
   phone: z
     .string()
@@ -48,7 +43,7 @@ export const profileForm = z.object({
     .refine((v) => {
       const digits = v.replace(/\D/g, '').length;
       return v === '' || (digits >= 9 && digits <= 15);
-    }, 'O telefone deve ter entre 9 e 15 dígitos.'),
+    }, 'O número tem de ter 9 algarismos.'),
   birthDate: z.union([z.literal(''), birthDate]),
 });
 
@@ -64,14 +59,23 @@ export const passwordForm = z
     when: () => true,
   });
 
+export const organizerRequestForm = z.object({
+  groupName: z.string().trim().min(1, 'Escreve o nome do grupo ou entidade.').max(150, 'O nome é demasiado longo.'),
+  municipality: z.string().trim().min(1, 'Escreve o concelho.').max(128, 'O concelho é demasiado longo.'),
+  reason: z.string().trim().min(1, 'Conta-nos porque queres organizar.').max(1000, 'O texto é demasiado longo.'),
+});
+
 // --- Campanhas ---
 
 const campaignFields = {
-  title: z.string().trim().min(1, 'Indica um título.').max(255, 'O título é demasiado longo.'),
-  startDate: z.string().min(1, 'Indica a data de início.'),
+  title: z.string().trim().min(1, 'Escreve o nome da limpeza.').max(255, 'O nome é demasiado longo.'),
+  startDate: z.string().min(1, 'Escolhe o dia.'),
   endDate: z.string(),
-  meetingTime: z.string().min(1, 'Indica a hora de encontro.'),
+  meetingTime: z.string().min(1, 'Escolhe a hora de início.'),
+  endTime: z.string(),
+  meetingLocation: z.string().trim().min(1, 'Escreve o ponto de encontro.').max(255, 'O texto é demasiado longo.'),
   information: z.string().trim().max(8000, 'O texto é demasiado longo.'),
+  whatToBring: z.array(z.string()),
   // Vazio significa "sem limite".
   vacancies: z
     .string()
@@ -79,26 +83,27 @@ const campaignFields = {
     .refine((v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 100000), 'Indica um número entre 1 e 100 000.'),
 };
 
-const endsAfterStart = (v: { startDate: string; endDate: string }) =>
-  !v.endDate || !v.startDate || v.endDate >= v.startDate;
-const endDateRule = {
-  path: ['endDate'],
-  error: 'A data de fim não pode ser anterior ao início.',
-  when: () => true,
-};
+type Dates = { startDate: string; endDate: string; meetingTime: string; endTime: string };
 
+const endsAfterStart = (v: Dates) => !v.endDate || !v.startDate || v.endDate >= v.startDate;
+const endDateRule = { path: ['endDate'], error: 'O último dia não pode ser antes do primeiro.', when: () => true };
+const endTimeAfterStart = (v: Dates) => !v.endTime || !v.meetingTime || v.endTime > v.meetingTime;
+const endTimeRule = { path: ['endTime'], error: 'O fim tem de ser depois do início.', when: () => true };
+
+// O distrito vem das praias escolhidas, que têm de ser todas do mesmo.
 export const campaignForm = z
   .object({
     ...campaignFields,
     status: z.enum(['planeada', 'aberta_inscricoes', 'encerrada_inscricoes', 'em_progresso', 'concluida', 'cancelada']),
-    district: z.string().min(1, 'Escolhe o distrito.'),
     beachIds: z.array(z.string()).min(1, 'Escolhe pelo menos uma praia.'),
   })
-  .refine(endsAfterStart, endDateRule);
+  .refine(endsAfterStart, endDateRule)
+  .refine(endTimeAfterStart, endTimeRule);
 
-// A API não deixa mudar as praias nem o distrito depois de criar; o estado muda-se no ecrã da campanha.
-export const campaignEditForm = z.object(campaignFields).refine(endsAfterStart, endDateRule);
+// A API não deixa mudar as praias depois de criar; o estado muda-se na página da campanha.
+export const campaignEditForm = z.object(campaignFields).refine(endsAfterStart, endDateRule).refine(endTimeAfterStart, endTimeRule);
 
+export type CampaignValues = z.infer<typeof campaignForm>;
 export type CampaignEditValues = z.infer<typeof campaignEditForm>;
 
 // Do formulário para a API: sem data de fim, a campanha dura um dia.
@@ -106,6 +111,7 @@ export function campaignDraft<T extends CampaignEditValues>(values: T) {
   return {
     ...values,
     endDate: values.endDate || values.startDate,
+    endTime: values.endTime || null,
     vacancies: values.vacancies ? Number(values.vacancies) : null,
   };
 }
@@ -137,19 +143,15 @@ export const beachForm = z.object({
 
 export const parseWeight = (value: string) => Number(value.trim().replace(',', '.'));
 
-export const collectionForm = z.object({
-  beachId: z.string().min(1, 'Escolhe a praia.'),
-  wasteId: z.string().min(1, 'Escolhe o tipo de resíduo.'),
-  quantity: z.string().trim().regex(/^0*[1-9]\d*$/, 'A quantidade deve ser um número inteiro positivo.'),
-  // Em quilos, com vírgula ou ponto.
-  weight: z
-    .string()
-    .trim()
-    .min(1, { error: 'Indica o peso em quilos.', abort: true })
-    .regex(/^\d+([.,]\d+)?$/, { error: 'Peso inválido.', abort: true })
-    .refine((v) => parseWeight(v) >= 0.001, 'O peso deve ser maior do que zero.')
-    .refine((v) => parseWeight(v) < 100_000, 'O peso é demasiado alto.'),
-});
+// Mensagem se o peso (em quilos, com vírgula ou ponto) não servir; null se servir.
+export function weightProblem(value: string): string | null {
+  const text = value.trim();
+  if (!text) return 'Escreve o peso em quilos.';
+  if (!/^\d+([.,]\d+)?$/.test(text)) return 'Este peso não é válido.';
+  const kg = parseWeight(text);
+  if (kg < 0.001) return 'O peso tem de ser maior do que zero.';
+  return kg >= 100_000 ? 'O peso é demasiado alto.' : null;
+}
 
 // --- Erros da API ---
 
@@ -174,6 +176,7 @@ const FIELD_BY_MESSAGE: Record<string, string> = {
   'Invalid longitude': 'longitude',
   'End date must be on or after start date': 'endDate',
   'Invalid vacancies': 'vacancies',
+  'Invalid meeting location': 'meetingLocation',
 };
 
 // Mostrar o erro do servidor junto do campo a que pertence, se o formulário o tiver; senão, por cima do botão.

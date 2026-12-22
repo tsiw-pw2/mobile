@@ -1,25 +1,28 @@
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '@/components/Icon';
+import { Mascot } from '@/components/Mascot';
 import { Text } from '@/components/Text';
 import { PressableScale } from '@/components/PressableScale';
-import { Button } from '@/components/ui';
+import { Button, IconButton } from '@/components/ui';
 import { errorMessage } from '@/lib/domain';
 import { SPRING_SHEET, SPRING_SNAPPY } from '@/lib/motion';
-import { palette, radius, spacing } from '@/lib/theme';
+import { colors, palette, radius, spacing, type } from '@/lib/theme';
 
 // Painel flutuante que substitui os alertas do sistema. A pergunta, o progresso e o resultado
 // acontecem no mesmo painel, que muda de altura em vez de fechar e abrir outro.
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
 type Message = { title: string; message?: string };
 
 type AskOptions = Message & {
-  icon?: IconName;
   confirmLabel: string;
+  // Texto do botão que fecha sem fazer nada.
+  cancelLabel?: string;
+  // Segunda opção no lugar do botão que só fecha.
+  other?: { label: string; onPress: () => void };
   destructive?: boolean;
   // Corre depois de confirmar, com o painel aberto. Se devolver uma mensagem, mostra-a como sucesso.
   run?: () => Promise<Message | void>;
@@ -215,27 +218,22 @@ export function TrayProvider({ children }: { children: ReactNode }) {
 }
 
 function Ask({ options, busy, onConfirm, onCancel }: { options: AskOptions; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
-  const tint = options.destructive ? palette.red600 : palette.blue600;
   return (
     <>
-      <View style={styles.header}>
-        <View style={[styles.icon, { backgroundColor: options.destructive ? palette.red50 : palette.blue50 }]}>
-          <Ionicons name={options.icon ?? 'help'} size={24} color={tint} />
-        </View>
-        <Pressable onPress={onCancel} disabled={busy} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Fechar">
-          <Ionicons name="close" size={18} color={palette.neutral500} />
-        </Pressable>
-      </View>
-      <Text style={styles.title}>{options.title}</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        {options.title}
+      </Text>
       {options.message ? <Text style={styles.message}>{options.message}</Text> : null}
       <View style={styles.actions}>
-        <Button title="Voltar" variant="secondary" onPress={onCancel} disabled={busy} style={styles.action} />
+        <Button title={options.confirmLabel} variant={options.destructive ? 'danger' : 'primary'} onPress={onConfirm} loading={busy} />
         <Button
-          title={options.confirmLabel}
-          variant={options.destructive ? 'danger' : 'primary'}
-          onPress={onConfirm}
-          loading={busy}
-          style={styles.action}
+          title={options.other?.label ?? options.cancelLabel ?? 'Voltar'}
+          variant="secondary"
+          onPress={() => {
+            onCancel();
+            options.other?.onPress();
+          }}
+          disabled={busy}
         />
       </View>
     </>
@@ -249,9 +247,7 @@ function Choose({ options, onSelect, onCancel }: { options: ChooseOptions; onSel
     <>
       <View style={styles.chooseHeader}>
         <Text style={styles.title}>{options.title}</Text>
-        <Pressable onPress={onCancel} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Fechar">
-          <Ionicons name="close" size={18} color={palette.neutral500} />
-        </Pressable>
+        <IconButton icon="x" label="Fechar" onPress={onCancel} />
       </View>
       <ScrollView style={[styles.choices, { maxHeight }]} alwaysBounceVertical={false}>
         {options.choices.map((c) => {
@@ -265,9 +261,9 @@ function Choose({ options, onSelect, onCancel }: { options: ChooseOptions; onSel
               pressedScale={0.98}
               style={[styles.choice, active && styles.choiceActive]}
             >
-              <View style={[styles.dot, { backgroundColor: c.color ?? palette.neutral300 }]} />
+              {c.color ? <View style={[styles.dot, { backgroundColor: c.color }]} /> : null}
               <Text style={styles.choiceText}>{c.label}</Text>
-              {active ? <Ionicons name="checkmark" size={20} color={palette.blue600} /> : null}
+              {active ? <Icon name="check" size={20} /> : null}
             </PressableScale>
           );
         })}
@@ -283,7 +279,7 @@ function Result({ kind, message, onClose }: { kind: 'success' | 'error'; message
       <Animated.View
         entering={ZoomIn.springify().damping(SPRING_SNAPPY.damping).stiffness(SPRING_SNAPPY.stiffness).delay(80)}
       >
-        <Ionicons name={ok ? 'checkmark-circle' : 'alert-circle'} size={64} color={ok ? palette.emerald600 : palette.red600} />
+        <Mascot size={96} mood={ok ? 'happy' : 'sad'} />
       </Animated.View>
       <Text style={[styles.title, styles.centered]}>{message.title}</Text>
       {message.message ? <Text style={[styles.message, styles.centered]}>{message.message}</Text> : null}
@@ -293,47 +289,36 @@ function Result({ kind, message, onClose }: { kind: 'success' | 'error'; message
 }
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(10, 10, 10, 0.4)' },
-  anchor: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: spacing.md },
+  backdrop: { backgroundColor: colors.backdrop },
+  anchor: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: spacing.sm },
   sheet: {
     width: '100%',
     maxWidth: 480,
     alignSelf: 'center',
     backgroundColor: palette.white,
-    borderRadius: 32,
+    borderRadius: radius.sheet,
     borderCurve: 'continuous',
     overflow: 'hidden',
   },
   // Absoluto: mede a sua própria altura enquanto o painel anima até ela.
-  content: { position: 'absolute', top: 0, left: 0, right: 0, padding: spacing.xl },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: spacing.lg },
-  icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  close: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.neutral100,
-  },
-  chooseHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  choices: { marginHorizontal: -spacing.md, flexGrow: 0 },
+  content: { position: 'absolute', top: 0, left: 0, right: 0, padding: spacing.lg, paddingTop: spacing.xl },
+  title: { ...type.heading, flexShrink: 1 },
+  message: { ...type.body, color: colors.textSoft, marginTop: spacing.sm },
+  centered: { textAlign: 'center' },
+  actions: { gap: spacing.sm, marginTop: spacing.xl },
+  chooseHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+  choices: { flexGrow: 0 },
   choice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.lg,
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
   },
   choiceActive: { backgroundColor: palette.neutral100 },
-  choiceText: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: '500', color: palette.neutral950 },
+  choiceText: { ...type.bodyMedium, flex: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  title: { fontSize: 20, lineHeight: 26, fontWeight: '600', color: palette.neutral950 },
-  message: { fontSize: 15, lineHeight: 22, color: palette.neutral600, marginTop: spacing.xs },
-  centered: { textAlign: 'center' },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl },
-  action: { flex: 1, minHeight: 50, borderRadius: radius.pill },
   result: { alignItems: 'center', paddingVertical: spacing.sm, gap: spacing.xs },
-  resultAction: { alignSelf: 'stretch', minHeight: 50, borderRadius: radius.pill, marginTop: spacing.lg },
+  resultAction: { alignSelf: 'stretch', marginTop: spacing.xl },
 });

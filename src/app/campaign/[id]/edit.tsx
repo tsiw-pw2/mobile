@@ -1,32 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { router, useLocalSearchParams } from 'expo-router';
-import { FormProvider, useForm } from 'react-hook-form';
-import { StyleSheet } from 'react-native';
-import { useCampaign, useUpdateCampaign } from '@/api/queries';
+import { parseISO } from 'date-fns';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
+import { useUpdateCampaign } from '@/api/queries';
 import type { CampaignDetails } from '@/api/types';
-import { CampaignFields } from '@/components/CampaignFields';
-import { FormError, FormScroll } from '@/components/form';
-import { Button, EmptyState, ErrorState, InfoRow, Loading } from '@/components/ui';
-import { campaignInformation } from '@/lib/domain';
+import { DetailFields, TimeAndPlaceFields } from '@/components/CampaignFields';
+import { FormDateField, FormError, FormField } from '@/components/form';
+import { ManagedCampaign } from '@/components/ManagedCampaign';
+import { goBack, Screen } from '@/components/Screen';
+import { Text } from '@/components/Text';
+import { Button } from '@/components/ui';
 import { campaignDraft, campaignEditForm, showServerError } from '@/lib/forms';
-import { colors, spacing } from '@/lib/theme';
+import { colors, type } from '@/lib/theme';
 
 export default function EditCampaignScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: campaign, error, isPending, refetch } = useCampaign(id);
-
-  if (isPending) return <Loading />;
-  if (!campaign) return <ErrorState error={error} onRetry={() => void refetch()} />;
-  if (!campaign.permissions.manage) {
-    return (
-      <EmptyState
-        icon="lock-closed-outline"
-        title="Sem permissão"
-        message="Só o organizador desta campanha ou um administrador a pode editar."
-      />
-    );
-  }
-  return <EditForm campaign={campaign} />;
+  return <ManagedCampaign>{(campaign) => <EditForm campaign={campaign} />}</ManagedCampaign>;
 }
 
 function EditForm({ campaign }: { campaign: CampaignDetails }) {
@@ -38,36 +25,36 @@ function EditForm({ campaign }: { campaign: CampaignDetails }) {
       startDate: campaign.startDate,
       endDate: campaign.endDate === campaign.startDate ? '' : campaign.endDate,
       meetingTime: campaign.meetingTime?.slice(0, 5) ?? '',
-      information: campaignInformation(campaign),
+      endTime: campaign.endTime?.slice(0, 5) ?? '',
+      meetingLocation: campaign.meetingLocation,
+      information: campaign.description ?? '',
+      whatToBring: campaign.whatToBring,
       vacancies: campaign.vacancies?.toString() ?? '',
     },
   });
+  const { control, formState } = form;
+  const startDate = useWatch({ control, name: 'startDate' });
 
   const save = form.handleSubmit(async (values) => {
     try {
       await update.mutateAsync({ campaign, changes: campaignDraft(values) });
-      router.back();
+      goBack();
     } catch (e) {
       showServerError(e, values, form.setError);
     }
   });
 
-  const { errors, isSubmitting } = form.formState;
   return (
     <FormProvider {...form}>
-      <FormScroll contentContainerStyle={styles.container}>
-        <CampaignFields />
-        {campaign.beaches.length > 0 ? (
-          <InfoRow icon="umbrella-outline" text={`${campaign.beaches.map((b) => b.name).join(', ')}. As praias escolhem-se só ao criar a campanha.`} />
-        ) : null}
-        <FormError style={styles.error}>{errors.root?.message}</FormError>
-        <Button title="Guardar" icon="checkmark" onPress={save} loading={isSubmitting} style={{ marginTop: spacing.lg }} />
-      </FormScroll>
+      <Screen title="Editar limpeza" subtitle={campaign.beaches.map((b) => b.name).join(', ')} form footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} />}>
+        <FormDateField control={control} name="startDate" label="Dia" />
+        <FormDateField control={control} name="endDate" label="Último dia, se durar vários" placeholder="Só um dia" clearable minimumDate={startDate ? parseISO(startDate) : undefined} />
+        <TimeAndPlaceFields />
+        <FormField control={control} name="vacancies" label="Vagas" keyboardType="number-pad" placeholder="Sem limite" />
+        <DetailFields />
+        <Text style={[type.small, { color: colors.textSoft }]}>Quem está inscrito vê as mudanças quando abre a app. As praias escolhem-se só ao criar.</Text>
+        <FormError>{formState.errors.root?.message}</FormError>
+      </Screen>
     </FormProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { padding: spacing.lg, paddingBottom: 48 },
-  error: { color: colors.danger, fontSize: 13, marginTop: spacing.md, textAlign: 'center' },
-});

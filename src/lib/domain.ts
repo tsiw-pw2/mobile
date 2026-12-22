@@ -1,4 +1,5 @@
-import { differenceInYears, format, isValid, parseISO, subYears } from 'date-fns';
+import { addDays, differenceInYears, format, isValid, parseISO, subYears } from 'date-fns';
+import { pt } from 'date-fns/locale';
 import { ApiError } from '@/api/client';
 import type { CampaignDetails, CampaignStatusKey, HistoryItem, Profile, Role } from '@/api/types';
 import type { Tone } from './theme';
@@ -7,11 +8,11 @@ import type { Tone } from './theme';
 
 export const CAMPAIGN_STATUSES: { key: CampaignStatusKey; label: string; tone: Tone }[] = [
   { key: 'planeada', label: 'Planeada', tone: 'neutral' },
-  { key: 'aberta_inscricoes', label: 'Inscrições abertas', tone: 'emerald' },
-  { key: 'encerrada_inscricoes', label: 'Inscrições encerradas', tone: 'amber' },
+  { key: 'aberta_inscricoes', label: 'Inscrições abertas', tone: 'green' },
+  { key: 'encerrada_inscricoes', label: 'Inscrições encerradas', tone: 'sun' },
   { key: 'em_progresso', label: 'Em progresso', tone: 'sky' },
-  { key: 'concluida', label: 'Concluída', tone: 'teal' },
-  { key: 'cancelada', label: 'Cancelada', tone: 'red' },
+  { key: 'concluida', label: 'Concluída', tone: 'green' },
+  { key: 'cancelada', label: 'Cancelada', tone: 'coral' },
 ];
 
 export function statusInfo(key: CampaignStatusKey | string | undefined | null) {
@@ -20,14 +21,6 @@ export function statusInfo(key: CampaignStatusKey | string | undefined | null) {
 
 // A API só aceita auto-inscrição quando a campanha está aberta a inscrições.
 export const ENROLLABLE_STATUSES = new Set<CampaignStatusKey>(['aberta_inscricoes']);
-
-// A API guarda este texto quando a campanha é criada sem informação; não é para voltar a enviar.
-const NO_MEETING_LOCATION = 'Local a definir';
-
-// Texto do campo "Informação / local de encontro" de uma campanha que já existe.
-export function campaignInformation(c: Pick<CampaignDetails, 'description' | 'meetingLocation'>): string {
-  return c.description ?? (c.meetingLocation === NO_MEETING_LOCATION ? '' : c.meetingLocation);
-}
 
 // --- Inscrições ---
 
@@ -39,13 +32,13 @@ export function registrationStatusLabel(status: number): string {
 }
 
 export function registrationStatusTone(status: number): Tone {
-  if (status === 1) return 'emerald';
+  if (status === 1) return 'green';
   if (status === 2) return 'neutral';
-  return 'amber';
+  return 'sun';
 }
 
 // Sem rede, `hasStarted` pode ser de antes do início: conta também a hora do telemóvel. A API volta a confirmar.
-export function campaignHasStarted(campaign: CampaignDetails): boolean {
+export function campaignHasStarted(campaign: Pick<CampaignDetails, 'hasStarted' | 'startDate' | 'meetingTime'>): boolean {
   if (campaign.hasStarted) return true;
   const start = `${campaign.startDate.slice(0, 10)} ${(campaign.meetingTime ?? '00:00').slice(0, 5)}`;
   return format(new Date(), 'yyyy-MM-dd HH:mm') >= start;
@@ -54,9 +47,9 @@ export function campaignHasStarted(campaign: CampaignDetails): boolean {
 // O que aconteceu a uma inscrição, para o histórico.
 export function participationInfo(item: HistoryItem): { label: string; tone: Tone } {
   if (item.status === 2) return { label: 'Inscrição cancelada', tone: 'neutral' };
-  if (item.campaign.statusKey === 'cancelada') return { label: 'Campanha cancelada', tone: 'red' };
-  if (item.attendance === true) return { label: 'Presença confirmada', tone: 'emerald' };
-  if (item.attendance === false) return { label: 'Faltaste', tone: 'amber' };
+  if (item.campaign.statusKey === 'cancelada') return { label: 'Campanha cancelada', tone: 'coral' };
+  if (item.attendance === true) return { label: 'Presença confirmada', tone: 'green' };
+  if (item.attendance === false) return { label: 'Faltaste', tone: 'sun' };
   if (item.campaign.startDate > format(new Date(), 'yyyy-MM-dd')) {
     return { label: `Inscrição ${registrationStatusLabel(item.status).toLowerCase()}`, tone: registrationStatusTone(item.status) };
   }
@@ -80,8 +73,8 @@ export function roleLabel(role: Role | null): string {
 }
 
 export function roleTone(role: Role | null): Tone {
-  if (role === 'admin') return 'violet';
-  if (role === 'organizer') return 'indigo';
+  if (role === 'admin') return 'sky';
+  if (role === 'organizer') return 'green';
   return 'neutral';
 }
 
@@ -117,10 +110,25 @@ export function campaignBlockMessage(campaign: Pick<CampaignDetails, 'editStatus
   return null;
 }
 
-export function vacanciesLabel(vacancies: number, enrolled: number): string {
-  const free = Math.max(0, vacancies - enrolled);
-  if (free === 0) return `Sem vagas (${vacancies} no total)`;
-  return `${free} ${free === 1 ? 'vaga livre' : 'vagas livres'} de ${vacancies}`;
+type Places = { vacancies: number | null; registrationsCount: number };
+
+export const freePlaces = ({ vacancies, registrationsCount }: Places) =>
+  vacancies == null ? null : Math.max(0, vacancies - registrationsCount);
+
+const FEW_PLACES = 5;
+
+export function vacanciesBadge(places: Places & { hasStarted?: boolean }): { label: string; tone: Tone } {
+  if (places.hasStarted) return { label: 'Já começou', tone: 'neutral' };
+  const free = freePlaces(places);
+  if (free == null) return { label: 'Sem limite de vagas', tone: 'sky' };
+  if (free === 0) return { label: 'Lotada', tone: 'coral' };
+  if (free === 1) return { label: 'Última vaga', tone: 'sky' };
+  return { label: free <= FEW_PLACES ? `Últimas ${free} vagas` : `${free} vagas`, tone: 'sky' };
+}
+
+export function enrolledLabel({ vacancies, registrationsCount }: Places): string {
+  if (vacancies != null) return `${registrationsCount} de ${vacancies} inscritos`;
+  return registrationsCount === 1 ? '1 inscrito' : `${registrationsCount} inscritos`;
 }
 
 // --- Distritos (códigos aceites pela API) ---
@@ -167,6 +175,79 @@ export function formatDate(iso: string | null | undefined): string {
   // Só a parte da data: com a hora, o fuso podia mudar o dia.
   const date = parseISO(iso.slice(0, 10));
   return isValid(date) ? format(date, 'dd/MM/yyyy') : iso;
+}
+
+const formatPt = (iso: string, pattern: string) => {
+  const date = parseISO(iso.slice(0, 10));
+  if (!isValid(date)) return iso;
+  const text = format(date, pattern, { locale: pt });
+  return text[0].toUpperCase() + text.slice(1);
+};
+
+// "Sáb, 20 mar"
+export const shortDay = (iso: string) => formatPt(iso, 'EEE, d MMM').replace('.', '');
+// "Sábado, 20 de março"
+export const longDay = (iso: string) => {
+  const date = parseISO(iso.slice(0, 10));
+  const weekday = isValid(date) ? WEEKDAYS[date.getDay()] : '';
+  return `${weekday}, ${formatPt(iso, "d 'de' MMMM")}`;
+};
+// "20 de março de 2027"
+export const fullDate = (iso: string) => formatPt(iso, "d 'de' MMMM 'de' yyyy");
+// "20 de março"
+export const dayMonth = (iso: string) => formatPt(iso, "d 'de' MMMM");
+// "20 fev 2027"
+export const compactDate = (iso: string) => formatPt(iso, 'd MMM yyyy').replace('.', '');
+
+export const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
+export const todayIso = () => format(new Date(), 'yyyy-MM-dd');
+export const tomorrowIso = () => format(addDays(new Date(), 1), 'yyyy-MM-dd');
+
+type Schedule = { startDate: string; endDate: string; meetingTime: string | null; endTime?: string | null };
+
+// "09:30 às 12:30"; sem hora de fim, só a de início.
+export function hoursLabel({ meetingTime, endTime }: Pick<Schedule, 'meetingTime' | 'endTime'>): string {
+  const start = meetingTime?.slice(0, 5);
+  if (!start) return 'Hora a definir';
+  return endTime ? `${start} às ${endTime.slice(0, 5)}` : `Às ${start}`;
+}
+
+export function daysLabel({ startDate, endDate }: Pick<Schedule, 'startDate' | 'endDate'>): string {
+  return startDate === endDate ? longDay(startDate) : `${dayMonth(startDate)} a ${dayMonth(endDate)}`;
+}
+
+// "Praia de Matosinhos" passa a "Matosinhos" onde há pouco espaço.
+export const shortBeach = (name: string) => name.replace(/^praia (de |da |do |das |dos )?/i, '') || name;
+
+export const placeLabel = (b: { municipality?: string | null; district?: string | null }) =>
+  [b.municipality, b.district ? districtLabel(b.district) : null].filter((v, i, all) => v && all.indexOf(v) === i).join(', ');
+
+export const firstName = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] ?? '';
+
+export const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-PT')} ${n === 1 ? one : many}`;
+
+// "Leva luvas, chapéu e água"
+export function whatToBringLabel(items: string[]): string {
+  if (items.length === 0) return 'Leva luvas, chapéu e água';
+  const names = items.map((i) => i.toLowerCase());
+  const last = names.pop();
+  return `Leva ${names.length ? `${names.join(', ')} e ${last}` : last}`;
+}
+
+const DEFAULT_HOURS = 3;
+
+// Duração do dia de trabalho, em horas.
+export function durationHours({ meetingTime, endTime }: Pick<Schedule, 'meetingTime' | 'endTime'>): number {
+  if (!meetingTime || !endTime) return DEFAULT_HOURS;
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return Math.max((minutes(endTime) - minutes(meetingTime)) / 60, 0.5);
+}
+
+// Acabou quando o organizador a deu por concluída ou quando passou a hora de fim.
+export function campaignHasEnded(c: Schedule & { editStatus: CampaignStatusKey }): boolean {
+  if (c.editStatus === 'concluida') return true;
+  return format(new Date(), 'yyyy-MM-dd HH:mm') >= `${c.endDate.slice(0, 10)} ${c.endTime?.slice(0, 5) ?? '23:59'}`;
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
@@ -249,3 +330,10 @@ const API_MESSAGES: Record<string, string> = {
   'Cannot delete beach while it is referenced': 'Esta praia está a ser usada em campanhas e não pode ser eliminada.',
   'Invalid comment body': 'Escreve um comentário válido.',
 };
+
+// Hoje a uma certa hora, para abrir o seletor num sítio útil.
+export function dateAt(time: string): Date {
+  const date = new Date();
+  date.setHours(Number(time.slice(0, 2)), Number(time.slice(3, 5)), 0, 0);
+  return date;
+}

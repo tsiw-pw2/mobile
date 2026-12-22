@@ -20,6 +20,7 @@ export type Profile = {
   isAdmin: boolean;
   isOrganizer: boolean;
   isBlocked: boolean;
+  createdAt?: string;
 };
 
 export type CampaignStatusKey =
@@ -68,6 +69,7 @@ export type CampaignMetrics = {
   totalWasteWeightKg: number;
   totalActualWeightKg: number;
   totalImpactWeightKg: number;
+  attendedCount: number;
   wasteByType: WasteByTypeRow[];
 };
 
@@ -93,6 +95,8 @@ export type CampaignDetails = {
   description: string | null;
   meetingLocation: string;
   meetingTime: string | null;
+  endTime: string | null;
+  whatToBring: string[];
   startDate: string;
   endDate: string;
   districtCode: string | null;
@@ -200,7 +204,32 @@ export type MapPin = MapBeach & {
   startDate: string;
   endDate: string;
   status: CampaignStatusKey;
+  meetingTime: string | null;
+  meetingLocation: string;
+  vacancies: number | null;
+  registrationsCount: number;
+  hasStarted: boolean;
+  campaignsCount: number;
+  otherCampaigns: { campaignId: string; title: string; startDate: string; meetingTime: string | null }[];
 };
+
+// Detalhe que se vê sem ter conta.
+export type PublicCampaign = Pick<
+  CampaignDetails,
+  | 'id'
+  | 'title'
+  | 'description'
+  | 'meetingLocation'
+  | 'meetingTime'
+  | 'endTime'
+  | 'whatToBring'
+  | 'startDate'
+  | 'endDate'
+  | 'editStatus'
+  | 'vacancies'
+  | 'hasStarted'
+  | 'beaches'
+> & { registrationsCount: number; organizerName: string | null };
 
 export type PublicMap = { pins: MapPin[]; beaches: MapBeach[] };
 
@@ -230,3 +259,48 @@ export type DashboardOverview = {
   nextCampaignRows: KeyValueRow[];
   nextCampaignId: string | null;
 };
+
+// --- Pedidos para organizar ---
+
+export type OrganizerRequest = {
+  id: string;
+  groupName: string;
+  municipality: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'refused';
+  createdAt: string;
+};
+
+export type AdminOrganizerRequest = OrganizerRequest & {
+  user: { id: string; name: string; email: string; createdAt: string; campaignsCount: number; beachesCount: number };
+};
+
+// --- Administração ---
+
+type AttentionCampaign = { id: string; title: string; startDate: string };
+
+// O que está à espera do administrador, e os totais da Mariva.
+export type Attention = {
+  organizerRequests: { total: number; groupNames: string[] };
+  withoutWaste: AttentionCampaign[];
+  full: AttentionCampaign[];
+  totals: { campaignCount: number; beachCount: number; userCount: number; totalImpactWeightKg: number; wasteByType: WasteByTypeRow[] };
+};
+
+export type UserRow = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  isBlocked: boolean;
+  blockedReason: string | null;
+  blockedAt: string | null;
+  attendedCount: number;
+  hasPendingRequest: boolean;
+};
+
+export type UserDetails = Omit<UserRow, 'attendedCount' | 'hasPendingRequest'> & {
+  metrics: { attendedCount: number; missedCount: number; attendedBeachesCount: number; organizedCampaignsCount: number };
+};
+
+export type UserCampaign = { id: string; title: string; startDate: string };

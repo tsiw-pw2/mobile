@@ -6,8 +6,9 @@ import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
-import { Button, Field, FieldLabel, fieldStyles, type FieldProps } from '@/components/ui';
-import { palette, radius, shadows, spacing } from '@/lib/theme';
+import { Button, Field, FieldLabel, fieldStyles, inputBackground, type FieldProps } from '@/components/ui';
+import { fullDate } from '@/lib/domain';
+import { colors, palette, radius, spacing, type } from '@/lib/theme';
 
 // --- Página de formulário: mantém o campo ativo acima do teclado ---
 
@@ -49,7 +50,6 @@ export function FormField<T extends FieldValues>({ control, name, ...props }: Bo
 
 // No formulário (e na API) as datas são AAAA-MM-DD e as horas HH:MM.
 const VALUE_FORMAT = { date: 'yyyy-MM-dd', time: 'HH:mm' };
-const DISPLAY_FORMAT = { date: 'dd/MM/yyyy', time: 'HH:mm' };
 
 type DateFieldProps<T extends FieldValues> = Bound<T> & {
   label: string;
@@ -105,7 +105,7 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
     return <FormField control={control} name={name} label={label} hint={hint} placeholder={mode === 'date' ? 'AAAA-MM-DD' : 'HH:MM'} />;
   }
 
-  const shown = current ? format(current, DISPLAY_FORMAT[mode]) : null;
+  const shown = current ? (mode === 'date' ? fullDate(field.value) : field.value) : null;
   return (
     <View style={fieldStyles.field}>
       <FieldLabel>{label}</FieldLabel>
@@ -115,9 +115,9 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${shown ?? 'por escolher'}`}
         accessibilityHint={error ?? hint}
-        style={[fieldStyles.input, styles.trigger, { boxShadow: error ? shadows.inputError : draft ? shadows.inputFocus : shadows.input }]}
+        style={[fieldStyles.input, styles.trigger, { backgroundColor: inputBackground({ error: !!error, active: draft != null }) }]}
       >
-        <Text style={[styles.value, !shown && { color: palette.neutral500 }]}>{shown ?? placeholder ?? 'Escolher'}</Text>
+        <Text style={[styles.value, !shown && { color: colors.placeholder }]}>{shown ?? placeholder ?? 'Escolher'}</Text>
       </Pressable>
       {error ? <Text style={fieldStyles.errorText}>{error}</Text> : hint ? <Text style={fieldStyles.hint}>{hint}</Text> : null}
 
@@ -162,7 +162,7 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
 export function FormError({ children, style }: { children?: ReactNode; style?: React.ComponentProps<typeof Text>['style'] }) {
   if (!children) return null;
   return (
-    <Text style={style} accessibilityRole="alert" accessibilityLiveRegion="polite">
+    <Text style={[styles.error, style]} accessibilityRole="alert" accessibilityLiveRegion="polite">
       {children}
     </Text>
   );
@@ -170,17 +170,19 @@ export function FormError({ children, style }: { children?: ReactNode; style?: R
 
 const styles = StyleSheet.create({
   trigger: { justifyContent: 'center' },
-  value: { fontSize: 15, fontWeight: '500', color: palette.neutral900 },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 0, 0, 0.4)' },
+  value: { ...type.body },
+  error: { ...type.smallMedium, color: colors.danger, marginBottom: spacing.md },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.backdrop },
   panel: {
     position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
+    left: spacing.sm,
+    right: spacing.sm,
     padding: spacing.xl,
-    borderRadius: radius.lg,
+    borderRadius: radius.sheet,
+    borderCurve: 'continuous',
     backgroundColor: palette.white,
   },
-  title: { fontSize: 18, fontWeight: '700', color: palette.neutral950, textAlign: 'center' },
+  title: { ...type.heading },
   picker: { alignSelf: 'center', height: 216, width: '100%' },
-  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
+  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

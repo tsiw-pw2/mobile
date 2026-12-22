@@ -28,6 +28,8 @@ export const keys = {
   wasteItems: ['waste-items'] as const,
   dashboard: ['dashboard'] as const,
   pending: ['pending'] as const,
+  admin: ['admin'] as const,
+  organizerRequest: ['organizer-request'] as const,
 };
 
 // Apagar o que pertence à conta que estava aberta. O mapa é público e pode estar no ecrã, por isso fica;
@@ -102,11 +104,13 @@ export function useWasteCollections(campaignId: string) {
 
 // --- Consultas simples ---
 
-export function useCampaign(id: string, options: { refetchInterval?: (c: CampaignDetails | undefined) => number | false } = {}) {
-  const { refetchInterval } = options;
+type CampaignOptions = { enabled?: boolean; refetchInterval?: (c: CampaignDetails | undefined) => number | false };
+
+export function useCampaign(id: string, { enabled = true, refetchInterval }: CampaignOptions = {}) {
   return useQuery({
     queryKey: keys.campaign(id),
     queryFn: () => services.getCampaign(id),
+    enabled,
     refetchInterval: refetchInterval ? (query) => refetchInterval(query.state.data) : false,
   });
 }
@@ -117,8 +121,8 @@ const participatingOptions = queryOptions({
   queryFn: () => services.listCampaigns({ page: 1, pageSize: 50, scope: 'participating' }),
 });
 
-export function useParticipatingCampaigns() {
-  return useQuery(participatingOptions);
+export function useParticipatingCampaigns({ enabled = true } = {}) {
+  return useQuery({ ...participatingOptions, enabled });
 }
 
 const PRESENCE_READY_COUNT = 5;
@@ -147,8 +151,8 @@ export async function preparePresence(client: QueryClient): Promise<void> {
 }
 
 // Dependem das inscrições e das recolhas, por isso atualizam com as campanhas.
-export function useMyImpact() {
-  return useQuery({ queryKey: [...keys.campaigns, 'impact'], queryFn: services.getMyImpact });
+export function useMyImpact(year?: number) {
+  return useQuery({ queryKey: [...keys.campaigns, 'impact', year ?? 'all'], queryFn: () => services.getMyImpact(year) });
 }
 
 export function useMyRegistrations() {
@@ -157,6 +161,38 @@ export function useMyRegistrations() {
 
 export function usePublicMap() {
   return useQuery({ queryKey: keys.publicMap, queryFn: services.getPublicMap });
+}
+
+export function usePublicCampaign(id: string, { enabled = true } = {}) {
+  return useQuery({ queryKey: [...keys.campaigns, 'public', id], queryFn: () => services.getPublicCampaign(id), enabled });
+}
+
+// --- Administração ---
+
+export function useAttention() {
+  return useQuery({ queryKey: [...keys.admin, 'attention'], queryFn: services.getAttention });
+}
+
+export function useOrganizerRequests() {
+  return useQuery({ queryKey: [...keys.admin, 'requests'], queryFn: services.listOrganizerRequests });
+}
+
+export function useUsers(filters: { q?: string; group?: services.UserGroup }) {
+  return useInfiniteQuery(pagedOptions([...keys.admin, 'users', filters], (page) => services.listUsers({ page, ...filters })));
+}
+
+export function useUser(id: string) {
+  return useQuery({ queryKey: [...keys.admin, 'user', id], queryFn: () => services.getUser(id) });
+}
+
+export function useUserCampaigns(id: string, kind: 'attended' | 'organized') {
+  return useInfiniteQuery(
+    pagedOptions([...keys.admin, 'user', id, kind], (page) => services.listUserCampaigns(id, kind, page)),
+  );
+}
+
+export function useMyOrganizerRequest({ enabled = true } = {}) {
+  return useQuery({ queryKey: keys.organizerRequest, queryFn: services.getMyOrganizerRequest, enabled });
 }
 
 // Catálogo completo de praias, para os formulários.
@@ -191,6 +227,7 @@ async function refreshCampaigns(client: QueryClient) {
   await Promise.all([
     client.invalidateQueries({ queryKey: keys.campaigns }),
     client.invalidateQueries({ queryKey: keys.dashboard }),
+    client.invalidateQueries({ queryKey: keys.admin }),
   ]);
 }
 
@@ -206,6 +243,29 @@ export const useChangePassword = () =>
     mutationFn: (v: { currentPassword: string; newPassword: string }) =>
       services.changePassword(v.currentPassword, v.newPassword),
   });
+
+export const useDeleteAccount = () => useMutation({ mutationFn: services.deleteAccount });
+
+export const useUploadAvatar = () => useMutation({ mutationFn: services.uploadAvatar });
+
+export function useCreateOrganizerRequest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: services.createOrganizerRequest,
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.organizerRequest }),
+  });
+}
+
+function useAdminMutation<TVars, TData>(mutationFn: (vars: TVars) => Promise<TData>) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn, onSuccess: () => client.invalidateQueries({ queryKey: keys.admin }) });
+}
+
+export const useDecideOrganizerRequest = () =>
+  useAdminMutation((v: { id: string; status: 'approved' | 'refused' }) => services.decideOrganizerRequest(v.id, v.status));
+
+export const usePatchUser = () =>
+  useAdminMutation((v: { id: string; body: Parameters<typeof services.patchUser>[1] }) => services.patchUser(v.id, v.body));
 
 export const useCreateCampaign = () => useCampaignMutation(services.createCampaign);
 
