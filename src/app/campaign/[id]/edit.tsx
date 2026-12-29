@@ -9,6 +9,7 @@ import { ManagedCampaign } from '@/components/ManagedCampaign';
 import { goBack, Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { Button } from '@/components/ui';
+import { useDone } from '@/hooks/useDone';
 import { campaignDraft, campaignEditForm, showServerError } from '@/lib/forms';
 import { colors, type } from '@/lib/theme';
 
@@ -18,6 +19,7 @@ export default function EditCampaignScreen() {
 
 function EditForm({ campaign }: { campaign: CampaignDetails }) {
   const update = useUpdateCampaign();
+  const { done, finish } = useDone();
   const form = useForm({
     resolver: zodResolver(campaignEditForm),
     defaultValues: {
@@ -38,7 +40,7 @@ function EditForm({ campaign }: { campaign: CampaignDetails }) {
   const save = form.handleSubmit(async (values) => {
     try {
       await update.mutateAsync({ campaign, changes: campaignDraft(values) });
-      goBack();
+      finish('Guardado', goBack);
     } catch (e) {
       showServerError(e, values, form.setError);
     }
@@ -46,7 +48,7 @@ function EditForm({ campaign }: { campaign: CampaignDetails }) {
 
   return (
     <FormProvider {...form}>
-      <Screen title="Editar limpeza" subtitle={campaign.beaches.map((b) => b.name).join(', ')} form footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} />}>
+      <Screen title="Editar limpeza" subtitle={campaign.beaches.map((b) => b.name).join(', ')} form footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} done={done} />}>
         <FormDateField control={control} name="startDate" label="Dia" />
         <FormDateField control={control} name="endDate" label="Último dia, se durar vários" placeholder="Só um dia" clearable minimumDate={startDate ? parseISO(startDate) : undefined} />
         <TimeAndPlaceFields />

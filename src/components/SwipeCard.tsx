@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '@/components/Icon';
@@ -53,37 +53,41 @@ export function SwipeCard({ ref, active, disabled, left, right, onSwipe, childre
     back: () => x.set(withSpring(0, SPRING_SHEET)),
   }));
 
-  const pan = PanResponder.create({
-    // Só gestos claramente horizontais: na vertical, a página continua a deslizar.
-    onMoveShouldSetPanResponder: (_e, g) => active && !disabled && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.3,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_e, g) => {
-      x.set(g.dx);
-      const now = Math.abs(g.dx) > SWIPE_PX;
-      if (now !== past.get()) {
-        past.set(now);
-        if (now) void Haptics.selectionAsync();
-      }
-    },
-    onPanResponderRelease: (_e, g) => {
-      past.set(false);
-      const flick = Math.abs(g.vx) > SWIPE_SPEED && Math.abs(g.dx) > MIN_FLICK_PX && Math.sign(g.vx) === Math.sign(g.dx);
-      if (Math.abs(g.dx) > SWIPE_PX || flick) onSwipe(g.dx > 0 ? 'right' : 'left');
-      else x.set(withSpring(0, SPRING_SHEET));
-    },
-    onPanResponderTerminate: () => {
-      past.set(false);
-      x.set(withSpring(0, SPRING_SHEET));
-    },
+  const latest = useRef({ active, disabled, onSwipe });
+  useEffect(() => {
+    latest.current = { active, disabled, onSwipe };
   });
 
+  // Criado uma só vez: se a lista atualizar a meio do gesto, a resposta não se perde.
+  // eslint-disable-next-line react-hooks/refs -- o gesto só lê a ref quando o dedo mexe, nunca ao desenhar
+  const [pan] = useState(() =>
+    PanResponder.create({
+      // Só gestos claramente horizontais: na vertical, a página continua a deslizar.
+      onMoveShouldSetPanResponder: (_e, g) => latest.current.active && !latest.current.disabled && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.3,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_e, g) => {
+        x.set(g.dx);
+        const now = Math.abs(g.dx) > SWIPE_PX;
+        if (now !== past.get()) {
+          past.set(now);
+          if (now) void Haptics.selectionAsync();
+        }
+      },
+      onPanResponderRelease: (_e, g) => {
+        past.set(false);
+        const flick = Math.abs(g.vx) > SWIPE_SPEED && Math.abs(g.dx) > MIN_FLICK_PX && Math.sign(g.vx) === Math.sign(g.dx);
+        if (Math.abs(g.dx) > SWIPE_PX || flick) latest.current.onSwipe(g.dx > 0 ? 'right' : 'left');
+        else x.set(withSpring(0, SPRING_SHEET));
+      },
+      onPanResponderTerminate: () => {
+        past.set(false);
+        x.set(withSpring(0, SPRING_SHEET));
+      },
+    }),
+  );
+
   const card = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: x.get() },
-      { translateY: depth.get() * spacing.xl },
-      { rotate: `${interpolate(x.get(), [-width, width], [-14, 14])}deg` },
-      { scale: 1 - depth.get() * 0.08 },
-    ],
+    transform: [{ translateX: x.get() }, { translateY: depth.get() * spacing.xl }, { rotate: `${interpolate(x.get(), [-width, width], [-14, 14])}deg` }, { scale: 1 - depth.get() * 0.08 }],
   }));
   const rightMark = useAnimatedStyle(() => ({ opacity: interpolate(x.get(), [20, SWIPE_PX], [0, 1], 'clamp') }));
   const leftMark = useAnimatedStyle(() => ({ opacity: interpolate(x.get(), [-SWIPE_PX, -20], [1, 0], 'clamp') }));
@@ -97,10 +101,20 @@ export function SwipeCard({ ref, active, disabled, left, right, onSwipe, childre
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
     >
       {children}
-      <Animated.View style={[styles.mark, styles.markLeft, { backgroundColor: palette.green }, rightMark]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View
+        style={[styles.mark, styles.markLeft, { backgroundColor: palette.green }, rightMark]}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <Mark {...right} />
       </Animated.View>
-      <Animated.View style={[styles.mark, styles.markRight, { backgroundColor: palette.coral }, leftMark]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View
+        style={[styles.mark, styles.markRight, { backgroundColor: palette.coral }, leftMark]}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <Mark {...left} />
       </Animated.View>
     </Animated.View>

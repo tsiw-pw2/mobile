@@ -9,6 +9,7 @@ import { goBack, Screen } from '@/components/Screen';
 import { useTray } from '@/components/Tray';
 import { Avatar, Button } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useDone } from '@/hooks/useDone';
 import { DEFAULT_BIRTH_DATE } from '@/lib/domain';
 import { profileForm, showServerError } from '@/lib/forms';
 import { palette, spacing } from '@/lib/theme';
@@ -18,6 +19,7 @@ export default function EditProfileScreen() {
   const tray = useTray();
   const updateProfile = useUpdateProfile();
   const uploadAvatar = useUploadAvatar();
+  const { done, finish } = useDone();
   const { control, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(profileForm),
     defaultValues: {
@@ -31,7 +33,7 @@ export default function EditProfileScreen() {
   const save = handleSubmit(async (values) => {
     try {
       setProfile(await updateProfile.mutateAsync(values));
-      goBack();
+      finish('Guardado', goBack);
     } catch (e) {
       showServerError(e, values, setError);
     }
@@ -51,7 +53,7 @@ export default function EditProfileScreen() {
 
   if (!profile) return null;
   return (
-    <Screen title="Editar perfil" form footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} />}>
+    <Screen title="Editar perfil" form footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} done={done} />}>
       <View style={{ alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg }}>
         <Avatar name={profile.name} url={profile.avatarUrl} size={96} color={palette.sun} />
         <Button title="Mudar fotografia" variant="ghost" onPress={() => void changePhoto()} loading={uploadAvatar.isPending} />

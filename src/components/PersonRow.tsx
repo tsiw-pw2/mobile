@@ -29,7 +29,7 @@ export function PersonRow({ campaignId, registration: r, manage }: { campaignId:
       message: 'A inscrição fica cancelada e a vaga volta a ficar livre.',
       confirmLabel: 'Retirar',
       destructive: true,
-      run: () => patch.mutateAsync({ campaignId, registrationId: r.id, body: { status: CANCELLED } }).then(() => undefined),
+      run: () => patch.mutateAsync({ campaignId, registrationId: r.id, body: { status: CANCELLED } }).then(() => ({ title: 'Inscrição retirada' })),
     });
   }
 

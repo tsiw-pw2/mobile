@@ -5,6 +5,7 @@ import { goBack, Screen } from '@/components/Screen';
 import { FormError } from '@/components/form';
 import { Button, Field } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { DONE_MS, useDone } from '@/hooks/useDone';
 import { errorMessage } from '@/lib/domain';
 
 const REASONS: Record<string, string> = {
@@ -15,6 +16,7 @@ const REASONS: Record<string, string> = {
 export default function DeleteAccountScreen() {
   const { signOut } = useAuth();
   const remove = useDeleteAccount();
+  const { done, finish } = useDone();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<{ field?: string; root?: string }>({});
 
@@ -28,7 +30,9 @@ export default function DeleteAccountScreen() {
       else setError({ root: (e instanceof ApiError && e.code && REASONS[e.code]) || errorMessage(e) });
       return;
     }
-    await signOut();
+    finish('Conta eliminada', () => {});
+    // A sessão termina sempre, mesmo que a pessoa saia desta página entretanto.
+    setTimeout(() => void signOut(), DONE_MS);
   }
 
   return (
@@ -37,8 +41,8 @@ export default function DeleteAccountScreen() {
       subtitle="Apagamos os teus dados pessoais e libertamos as tuas vagas. Os quilos ficam nas campanhas, sem o teu nome. Não se pode desfazer."
       footer={
         <>
-          <Button title="Manter conta" onPress={goBack} disabled={remove.isPending} />
-          <Button title="Eliminar conta" variant="danger" onPress={() => void submit()} loading={remove.isPending} />
+          <Button title="Manter conta" onPress={goBack} disabled={remove.isPending || !!done} />
+          <Button title="Eliminar conta" variant="danger" onPress={() => void submit()} loading={remove.isPending} done={done} />
         </>
       }
     >

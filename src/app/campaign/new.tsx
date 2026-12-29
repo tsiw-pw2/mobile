@@ -13,6 +13,7 @@ import { MiniAwning } from '@/components/Awning';
 import { goBack, Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { Button, Card, Chip, EmptyState, ErrorState, Field, FieldLabel, IconButton, Loading } from '@/components/ui';
+import { useDone } from '@/hooks/useDone';
 import { CAMPAIGN_STATUSES, districtCodeFromLabel, longDay, placeLabel, shortBeach } from '@/lib/domain';
 import { campaignDraft, campaignForm, showServerError, type CampaignValues } from '@/lib/forms';
 import { colors, palette, radius, spacing, type } from '@/lib/theme';
@@ -39,6 +40,7 @@ export default function NewCampaignScreen() {
 
 function Wizard({ beaches, initial }: { beaches: Beach[]; initial?: Beach }) {
   const create = useCreateCampaign();
+  const { done, finish } = useDone();
   const steps: Step[] = initial ? STEPS : ['beach', ...STEPS];
   const [index, setIndex] = useState(0);
   const step = steps[index];
@@ -67,7 +69,8 @@ function Wizard({ beaches, initial }: { beaches: Beach[]; initial?: Beach }) {
       try {
         const district = districtCodeFromLabel(chosen[0]?.district) ?? '';
         const { id } = await create.mutateAsync({ ...campaignDraft(values), district });
-        router.replace(values.status === 'aberta_inscricoes' ? `/campaign/${id}/published` : `/campaign/${id}`);
+        const open = values.status === 'aberta_inscricoes';
+        finish(open ? 'Limpeza publicada' : 'Limpeza criada', () => router.replace(open ? `/campaign/${id}/published` : `/campaign/${id}`));
       } catch (e) {
         showServerError(e, values, setError);
       }
@@ -102,7 +105,7 @@ function Wizard({ beaches, initial }: { beaches: Beach[]; initial?: Beach }) {
         form
         steps={{ step: index + 1, total: steps.length }}
         onLeading={() => (index === 0 ? goBack() : setIndex(index - 1))}
-        footer={<Button title={step === 'details' ? 'Publicar limpeza' : 'Continuar'} onPress={() => void next()} loading={formState.isSubmitting} />}
+        footer={<Button title={step === 'details' ? 'Publicar limpeza' : 'Continuar'} onPress={() => void next()} loading={formState.isSubmitting} done={done} />}
       >
         {step === 'beach' ? <BeachStep beaches={beaches} /> : null}
         {step === 'day' ? <DayStep /> : null}

@@ -1,13 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderHandlers, type LayoutChangeEvent, type ScrollViewProps } from 'react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { Mascot } from '@/components/Mascot';
 import { Text } from '@/components/Text';
 import { PressableScale } from '@/components/PressableScale';
 import { Button, IconButton } from '@/components/ui';
+import { DONE_MS } from '@/hooks/useDone';
+import { useDragToClose } from '@/hooks/useDragToClose';
+import { usePanelEdge } from '@/hooks/usePanelEdge';
 import { errorMessage } from '@/lib/domain';
 import { DRAWER_CLOSE, DRAWER_OPEN, SPRING_SHEET, SPRING_SNAPPY } from '@/lib/motion';
 import { colors, palette, radius, spacing, type } from '@/lib/theme';
@@ -24,7 +26,8 @@ type AskOptions = Message & {
   // Segunda opção no lugar do botão que só fecha.
   other?: { label: string; onPress: () => void };
   destructive?: boolean;
-  // Corre depois de confirmar, com o painel aberto. Se devolver uma mensagem, mostra-a como sucesso.
+  // Corre depois de confirmar, com o painel aberto. O título devolvido aparece no botão, com um visto; com mais
+  // texto para ler, mostra-se o painel de sucesso.
   run?: () => Promise<Message | void>;
 };
 
@@ -67,21 +70,24 @@ export function useTray(): Tray {
 }
 
 export function TrayProvider({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const edge = usePanelEdge();
   const [step, setStep] = useState<Step | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settle = useRef<((confirmed: boolean) => void) | null>(null);
   // Cada abertura tem um número: obriga o conteúdo a medir-se de novo, e é a medição que faz o painel subir.
   const [opening, setOpening] = useState(0);
   const isOpen = useRef(false);
+  const closing = useRef(false);
   const progress = useSharedValue(0);
   const height = useSharedValue(0);
+  const { drag, scrollY, handlers, contentHandlers, scrollProps } = useDragToClose(dismiss, !busy);
 
   const backdrop = useAnimatedStyle(() => ({ opacity: Math.min(progress.get(), 1) }));
   const sheet = useAnimatedStyle(() => ({
     height: height.get(),
-    transform: [{ translateY: (1 - progress.get()) * (height.get() + OFFSCREEN_GAP) }],
+    transform: [{ translateY: (1 - progress.get()) * (height.get() + OFFSCREEN_GAP) + drag.get() }],
   }));
 
   useEffect(
@@ -94,18 +100,21 @@ export function TrayProvider({ children }: { children: ReactNode }) {
   const close = useCallback(
     (confirmed: boolean) => {
       if (timer.current) clearTimeout(timer.current);
+      closing.current = true;
       progress.set(withTiming(0, DRAWER_CLOSE));
       timer.current = setTimeout(() => {
         timer.current = null;
         isOpen.current = false;
+        closing.current = false;
         setStep(null);
         height.set(0);
+        drag.set(0);
         const done = settle.current;
         settle.current = null;
         done?.(confirmed);
       }, DRAWER_CLOSE.duration);
     },
-    [progress, height],
+    [progress, height, drag],
   );
 
   // Mostrar um passo; se o painel já estiver aberto, transforma-se no novo conteúdo.
@@ -113,12 +122,16 @@ export function TrayProvider({ children }: { children: ReactNode }) {
     (next: Step) => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
+      closing.current = false;
+      setDone(null);
       setStep(next);
+      scrollY.set(0);
       if (!isOpen.current) {
         isOpen.current = true;
         setOpening((n) => n + 1);
       } else if (height.get() > 0) {
         progress.set(withTiming(1, DRAWER_OPEN));
+        drag.set(withSpring(0, SPRING_SHEET));
       }
       if (next.kind === 'ask' || next.kind === 'choose') return;
       const ok = next.kind === 'success';
@@ -128,7 +141,7 @@ export function TrayProvider({ children }: { children: ReactNode }) {
       AccessibilityInfo.announceForAccessibility([next.message.title, next.message.message].filter(Boolean).join('. '));
       if (ok) timer.current = setTimeout(() => close(true), SUCCESS_MS);
     },
-    [progress, height, close],
+    [progress, height, drag, scrollY, close],
   );
 
   const tray = useMemo<Tray>(() => {
@@ -153,11 +166,19 @@ export function TrayProvider({ children }: { children: ReactNode }) {
   }, [show]);
 
   async function confirm(options: AskOptions) {
+    // Já está a descer: nem repete a ação, nem a corre depois de desistir.
+    if (closing.current) return;
     if (!options.run) return close(true);
     setBusy(true);
     try {
       const message = await options.run();
-      if (message) show({ kind: 'success', message });
+      if (message?.message) show({ kind: 'success', message });
+      else if (message) {
+        setDone(message.title);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        AccessibilityInfo.announceForAccessibility(message.title);
+        timer.current = setTimeout(() => close(true), DONE_MS);
+      }
       else close(true);
     } catch (e) {
       show({ kind: 'error', message: { title: 'Não foi possível', message: errorMessage(e) } });
@@ -167,7 +188,8 @@ export function TrayProvider({ children }: { children: ReactNode }) {
   }
 
   function dismiss() {
-    if (!busy) close(step?.kind === 'success');
+    // Já está a descer: um segundo toque não muda a resposta.
+    if (!busy && !closing.current) close(step?.kind === 'success' || done != null);
   }
 
   function onContentLayout(e: LayoutChangeEvent) {
@@ -192,8 +214,8 @@ export function TrayProvider({ children }: { children: ReactNode }) {
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityRole="button" accessibilityLabel="Fechar" />
         </Animated.View>
-        <View style={[styles.anchor, { paddingBottom: Math.max(insets.bottom, spacing.md) }]} pointerEvents="box-none">
-          <Animated.View style={[styles.sheet, sheet]} accessibilityViewIsModal>
+        <View style={[styles.anchor, { paddingBottom: edge.margin }]} pointerEvents="box-none">
+          <Animated.View style={[styles.sheet, edge.corners, sheet]} accessibilityViewIsModal {...contentHandlers}>
             {step ? (
               // Ao fechar, o painel inteiro já sai do ecrã: o conteúdo não precisa de animação de saída.
               <LayoutAnimationConfig skipExiting>
@@ -205,15 +227,18 @@ export function TrayProvider({ children }: { children: ReactNode }) {
                   style={styles.content}
                 >
                   {step.kind === 'ask' ? (
-                    <Ask options={step.options} busy={busy} onConfirm={() => void confirm(step.options)} onCancel={dismiss} />
+                    <Ask options={step.options} busy={busy} done={done} onConfirm={() => void confirm(step.options)} onCancel={dismiss} />
                   ) : step.kind === 'choose' ? (
                     <Choose
                       options={step.options}
                       onSelect={(key) => {
+                        if (closing.current) return;
                         step.options.onSelect(key);
                         close(true);
                       }}
                       onCancel={dismiss}
+                      dragHandlers={handlers}
+                      scrollProps={scrollProps}
                     />
                   ) : (
                     <Result kind={step.kind} message={step.message} onClose={dismiss} />
@@ -221,6 +246,9 @@ export function TrayProvider({ children }: { children: ReactNode }) {
                 </Animated.View>
               </LayoutAnimationConfig>
             ) : null}
+            <View style={styles.handleArea} {...handlers}>
+              <View style={styles.handle} />
+            </View>
           </Animated.View>
         </View>
       </Modal>
@@ -228,7 +256,7 @@ export function TrayProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function Ask({ options, busy, onConfirm, onCancel }: { options: AskOptions; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+function Ask({ options, busy, done, onConfirm, onCancel }: { options: AskOptions; busy: boolean; done: string | null; onConfirm: () => void; onCancel: () => void }) {
   return (
     <>
       <Text style={styles.title} accessibilityRole="header">
@@ -236,7 +264,7 @@ function Ask({ options, busy, onConfirm, onCancel }: { options: AskOptions; busy
       </Text>
       {options.message ? <Text style={styles.message}>{options.message}</Text> : null}
       <View style={styles.actions}>
-        <Button title={options.confirmLabel} variant={options.destructive ? 'danger' : 'primary'} onPress={onConfirm} loading={busy} />
+        <Button title={options.confirmLabel} variant={options.destructive ? 'danger' : 'primary'} onPress={onConfirm} loading={busy} done={done} />
         <Button
           title={options.other?.label ?? options.cancelLabel ?? 'Voltar'}
           variant="secondary"
@@ -244,23 +272,31 @@ function Ask({ options, busy, onConfirm, onCancel }: { options: AskOptions; busy
             onCancel();
             options.other?.onPress();
           }}
-          disabled={busy}
+          disabled={busy || !!done}
         />
       </View>
     </>
   );
 }
 
-function Choose({ options, onSelect, onCancel }: { options: ChooseOptions; onSelect: (key: string) => void; onCancel: () => void }) {
+type ChooseProps = {
+  options: ChooseOptions;
+  onSelect: (key: string) => void;
+  onCancel: () => void;
+  dragHandlers: GestureResponderHandlers;
+  scrollProps: ScrollViewProps;
+};
+
+function Choose({ options, onSelect, onCancel, dragHandlers, scrollProps }: ChooseProps) {
   // Listas longas (ex.: distritos) deslizam dentro do painel em vez de saírem do ecrã.
   const maxHeight = useWindowDimensions().height * 0.6;
   return (
     <>
-      <View style={styles.chooseHeader}>
+      <View style={styles.chooseHeader} {...dragHandlers}>
         <Text style={styles.title}>{options.title}</Text>
         <IconButton icon="x" label="Fechar" onPress={onCancel} />
       </View>
-      <ScrollView style={[styles.choices, { maxHeight }]} alwaysBounceVertical={false}>
+      <ScrollView {...scrollProps} style={[styles.choices, { maxHeight }]}>
         {options.choices.map((c) => {
           const active = c.key === options.selected;
           return (
@@ -313,6 +349,9 @@ const styles = StyleSheet.create({
   },
   // Absoluto: mede a sua própria altura enquanto o painel anima até ela.
   content: { position: 'absolute', top: 0, left: 0, right: 0, padding: spacing.lg, paddingTop: spacing.xl },
+  // Cabe na margem de cima do conteúdo.
+  handleArea: { position: 'absolute', top: 0, left: 0, right: 0, height: spacing.xl, alignItems: 'center', paddingTop: spacing.sm },
+  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: palette.neutral300 },
   title: { ...type.heading, flexShrink: 1 },
   message: { ...type.body, color: colors.textSoft, marginTop: spacing.sm },
   centered: { textAlign: 'center' },

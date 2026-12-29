@@ -5,11 +5,13 @@ import { FormError, FormField } from '@/components/form';
 import { goBack, Screen } from '@/components/Screen';
 import { Button } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useDone } from '@/hooks/useDone';
 import { entityForm, showServerError } from '@/lib/forms';
 
 export default function EntityScreen() {
   const { profile, setProfile } = useAuth();
   const update = useUpdateProfile();
+  const { done, finish } = useDone();
   const { control, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(entityForm),
     defaultValues: {
@@ -22,7 +24,7 @@ export default function EntityScreen() {
   const save = handleSubmit(async (values) => {
     try {
       setProfile(await update.mutateAsync(values));
-      goBack();
+      finish('Guardado', goBack);
     } catch (e) {
       showServerError(e, values, setError);
     }
@@ -33,7 +35,7 @@ export default function EntityScreen() {
       title="Grupo ou entidade"
       subtitle="Aparece nas tuas limpezas em vez do teu nome."
       form
-      footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} />}
+      footer={<Button title="Guardar" onPress={() => void save()} loading={formState.isSubmitting} done={done} />}
     >
       <FormField control={control} name="entityName" label="Nome" optional placeholder="Grupo Onda Nova" />
       <FormField control={control} name="entityMunicipality" label="Concelho" optional placeholder="Onde costumam limpar" />

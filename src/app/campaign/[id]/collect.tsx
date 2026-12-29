@@ -12,6 +12,7 @@ import { Badge, Button, Card, Chip, EmptyState, ErrorState, Field, FieldLabel, L
 import { useAuth } from '@/context/AuthContext';
 import { useFinishCampaign } from '@/hooks/useFinishCampaign';
 import { usePendingWeights } from '@/hooks/usePendingWeights';
+import { useDone } from '@/hooks/useDone';
 import { campaignHasStarted, errorMessage, formatKg } from '@/lib/domain';
 import { parseWeight, weightProblem } from '@/lib/forms';
 import { colors, palette, radius, spacing, type } from '@/lib/theme';
@@ -113,21 +114,25 @@ type WeighProps = {
 function Weigh({ campaign, categories, weights, total, selected, onSelect, onDone }: WeighProps) {
   const userId = useAuth().profile?.id ?? '';
   const create = useCreateWasteCollection();
+  const { done, finish, reset } = useDone();
   const [text, setText] = useState('');
   const [quantity, setQuantity] = useState('');
   const [itemId, setItemId] = useState<string | null>(null);
   const [beachId, setBeachId] = useState(campaign.beaches[0]?.id);
   const [error, setError] = useState<string | null>(null);
+  // Qual dos botões guardou: é nesse que aparece o progresso e a confirmação.
+  const [ending, setEnding] = useState(false);
   const category = categories.find((c) => c.name === selected) ?? categories[0];
   const item = category.items.find((i) => i.id === itemId) ?? category.items[0];
   const others = total - (weights.get(category.name) ?? 0);
 
-  async function save(): Promise<boolean> {
+  // Devolve a confirmação a mostrar, ou null se não guardou.
+  async function save(): Promise<string | null> {
     const problem = weightProblem(text) ?? (quantity && !/^0*[1-9]\d*$/.test(quantity) ? 'A quantidade tem de ser um número inteiro.' : null);
     setError(problem);
-    if (problem || !beachId) return false;
+    if (problem || !beachId) return null;
     try {
-      await create.mutateAsync({
+      const result = await create.mutateAsync({
         userId,
         campaignId: campaign.id,
         campaignTitle: campaign.title,
@@ -140,18 +145,29 @@ function Weigh({ campaign, categories, weights, total, selected, onSelect, onDon
       });
       setText('');
       setQuantity('');
-      return true;
+      return result === 'pending' ? 'Guardado no telemóvel' : 'Peso guardado';
     } catch (e) {
       setError(errorMessage(e));
-      return false;
+      return null;
     }
   }
 
   async function saveAndNext() {
-    if (!(await save())) return;
+    setEnding(false);
+    const saved = await save();
+    if (!saved) return;
     // Sugere o tipo seguinte ainda por pesar.
     const next = categories.find((c) => c.name !== category.name && !weights.get(c.name));
+    // Muda logo, para o que se escrever a seguir já contar para o tipo novo.
     if (next) onSelect(next.name);
+    finish(saved, reset);
+  }
+
+  async function saveAndEnd() {
+    if (!text) return onDone();
+    setEnding(true);
+    const saved = await save();
+    if (saved) finish(saved, onDone);
   }
 
   return (
@@ -163,8 +179,8 @@ function Weigh({ campaign, categories, weights, total, selected, onSelect, onDon
       form
       footer={
         <>
-          <Button title="Terminar" variant="ghost" onPress={() => void (text ? save().then((ok) => ok && onDone()) : onDone())} disabled={create.isPending} />
-          <Button title="Guardar e pesar outro" onPress={() => void saveAndNext()} loading={create.isPending} />
+          <Button title="Terminar" variant="ghost" onPress={() => void saveAndEnd()} loading={ending && create.isPending} done={ending ? done : null} disabled={!ending && (create.isPending || !!done)} />
+          <Button title="Guardar e pesar outro" onPress={() => void saveAndNext()} loading={!ending && create.isPending} done={ending ? null : done} disabled={ending && (create.isPending || !!done)} />
         </>
       }
     >

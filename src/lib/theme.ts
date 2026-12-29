@@ -79,7 +79,7 @@ export const type = {
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
-export const radius = { md: 16, lg: 24, card: 28, sheet: 32, pill: 999 };
+export const radius = { md: 16, lg: 24, card: 28, sheet: 32, sheetBottom: 44, pill: 999 };
 
 // Altura dos botões e dos campos de texto.
 export const CONTROL_HEIGHT = 52;

@@ -6,6 +6,7 @@ import { FormError } from '@/components/form';
 import { goBack, Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { Avatar, Button, Card, Chip, ErrorState, Field, Loading } from '@/components/ui';
+import { useDone } from '@/hooks/useDone';
 import { errorMessage } from '@/lib/domain';
 import { colors, spacing, type } from '@/lib/theme';
 
@@ -21,6 +22,7 @@ export default function BlockScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: user, error, isPending, refetch } = useUser(id);
   const patch = usePatchUser();
+  const { done, finish } = useDone();
   const [reason, setReason] = useState<string>();
   const [message, setMessage] = useState('');
   const [problem, setProblem] = useState<{ field?: string; root?: string }>({});
@@ -32,7 +34,7 @@ export default function BlockScreen() {
     setProblem({});
     try {
       await patch.mutateAsync({ id, body: { isBlocked: true, blockedReason: message.trim() } });
-      goBack();
+      finish('Conta bloqueada', goBack);
     } catch (e) {
       setProblem({ root: errorMessage(e) });
     }
@@ -46,8 +48,8 @@ export default function BlockScreen() {
       form
       footer={
         <>
-          <Button title="Voltar" variant="secondary" onPress={goBack} disabled={patch.isPending} />
-          <Button title="Bloquear conta" variant="danger" onPress={() => void block()} loading={patch.isPending} />
+          <Button title="Voltar" variant="secondary" onPress={goBack} disabled={patch.isPending || !!done} />
+          <Button title="Bloquear conta" variant="danger" onPress={() => void block()} loading={patch.isPending} done={done} />
         </>
       }
     >

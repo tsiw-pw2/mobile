@@ -5,16 +5,19 @@ import { useController, type Control, type FieldPathByValue, type FieldValues } 
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardController } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '@/components/Icon';
 import { Text } from '@/components/Text';
+import { useTray } from '@/components/Tray';
 import { Button, Field, FieldLabel, fieldStyles, inputBackground, type FieldProps } from '@/components/ui';
+import { useDragToClose } from '@/hooks/useDragToClose';
+import { usePanelEdge } from '@/hooks/usePanelEdge';
 import { fullDate } from '@/lib/domain';
 import { DRAWER_CLOSE, DRAWER_OPEN } from '@/lib/motion';
 import { colors, CONTROL_HEIGHT, palette, radius, spacing, type } from '@/lib/theme';
 
 // --- Página de formulário: mantém o campo ativo acima do teclado ---
 
-type FormScrollProps = Pick<React.ComponentProps<typeof KeyboardAwareScrollView>, 'children' | 'contentContainerStyle' | 'refreshControl'> & {
+type FormScrollProps = Pick<React.ComponentProps<typeof KeyboardAwareScrollView>, 'children' | 'contentContainerStyle' | 'refreshControl' | 'onScroll'> & {
   // Quanto o rodapé ocupa acima do teclado.
   footerHeight: number;
 };
@@ -51,6 +54,49 @@ export function FormField<T extends FieldValues>({ control, name, ...props }: Bo
   );
 }
 
+// --- Escolha de uma lista: parece um campo e abre as opções num painel ---
+
+type SelectFieldProps<T extends FieldValues> = Bound<T> & { label: string; placeholder?: string; options: { key: string; label: string }[]; disabled?: boolean; onSelect?: (key: string) => void };
+
+export function FormSelectField<T extends FieldValues>({ control, name, label, placeholder = 'Escolher', options, disabled, onSelect }: SelectFieldProps<T>) {
+  const tray = useTray();
+  const { field, fieldState } = useController({ control, name });
+  const error = fieldState.error?.message;
+  const shown = options.find((o) => o.key === field.value)?.label;
+
+  function open() {
+    void KeyboardController.dismiss();
+    tray.choose({ title: label, selected: field.value, choices: options,
+      onSelect: (key) => {
+        field.onChange(key);
+        onSelect?.(key);
+      },
+    });
+  }
+
+  return (
+    <View style={fieldStyles.field}>
+      <FieldLabel>{label}</FieldLabel>
+      <Pressable
+        ref={(node) => field.ref(node ? { focus: () => node.focus() } : null)}
+        onPress={open}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !!disabled }}
+        accessibilityLabel={`${label}: ${shown ?? 'por escolher'}`}
+        accessibilityHint={error ?? (disabled ? placeholder : undefined)}
+        style={[fieldStyles.input, styles.select, { backgroundColor: inputBackground({ error: !!error }) }, disabled && { opacity: 0.5 }]}
+      >
+        <Text style={[styles.value, { flex: 1 }, !shown && { color: colors.placeholder }]} numberOfLines={1}>
+          {shown ?? placeholder}
+        </Text>
+        <Icon name="chevron-down" size={20} />
+      </Pressable>
+      {error ? <Text style={fieldStyles.errorText}>{error}</Text> : null}
+    </View>
+  );
+}
+
 // --- Data e hora com o seletor do sistema ---
 
 // No formulário (e na API) as datas são AAAA-MM-DD e as horas HH:MM.
@@ -74,7 +120,7 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
   const { field, fieldState } = useController({ control, name });
   // Data escolhida no painel do iPhone, ainda por confirmar; null = painel fechado.
   const [draft, setDraft] = useState<Date | null>(null);
-  const insets = useSafeAreaInsets();
+  const edge = usePanelEdge();
   const error = fieldState.error?.message;
 
   const parsed = field.value ? parse(field.value, VALUE_FORMAT[mode], new Date()) : null;
@@ -82,8 +128,9 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
 
   const progress = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { drag, handlers } = useDragToClose(close);
   const backdrop = useAnimatedStyle(() => ({ opacity: progress.get() }));
-  const panel = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.get()) * PANEL_TRAVEL }] }));
+  const panel = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.get()) * PANEL_TRAVEL + drag.get() }] }));
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -97,6 +144,7 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
     progress.set(withTiming(0, DRAWER_CLOSE));
     timer.current = setTimeout(() => {
       timer.current = null;
+      drag.set(0);
       setDraft(null);
     }, DRAWER_CLOSE.duration);
   }
@@ -156,10 +204,14 @@ export function FormDateField<T extends FieldValues>(props: DateFieldProps<T>) {
           onLayout={() => {
             if (!timer.current) progress.set(withTiming(1, DRAWER_OPEN));
           }}
-          style={[styles.panel, { bottom: Math.max(insets.bottom, spacing.md) }, panel]}
+          style={[styles.panel, { bottom: edge.margin }, edge.corners, panel]}
           accessibilityViewIsModal
         >
-          <Text style={styles.title}>{label}</Text>
+          {/* Só o topo arrasta: por baixo, o gesto é das rodas do seletor. */}
+          <View style={styles.panelTop} {...handlers}>
+            <View style={styles.handle} />
+            <Text style={styles.title}>{label}</Text>
+          </View>
           {draft ? (
             <DateTimePicker
               value={draft}
@@ -207,6 +259,7 @@ const PANEL_TRAVEL = 480;
 
 const styles = StyleSheet.create({
   trigger: { justifyContent: 'center' },
+  select: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   value: { ...type.body },
   error: { ...type.smallMedium, color: colors.danger, marginBottom: spacing.md },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.backdrop },
@@ -219,6 +272,8 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     backgroundColor: palette.white,
   },
+  panelTop: { marginTop: -spacing.xl, marginHorizontal: -spacing.xl, paddingTop: spacing.xl, paddingHorizontal: spacing.xl },
+  handle: { position: 'absolute', top: spacing.sm, alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.neutral300 },
   title: { ...type.heading },
   picker: { alignSelf: 'center', height: 216, width: '100%' },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },

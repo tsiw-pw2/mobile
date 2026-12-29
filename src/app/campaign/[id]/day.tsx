@@ -35,10 +35,10 @@ function Panel({ campaign }: { campaign: CampaignDetails }) {
       subtitle={`${isToday ? 'É hoje' : shortDay(campaign.startDate)}, em ${beach}. ${hoursLabel(campaign)}, ${campaign.meetingLocation}`}
       contentStyle={{ gap: spacing.md }}
       footer={
-        !open ? (
+        !open && !finish.busy && !finish.done ? (
           <Button title="Ver o resumo" onPress={() => router.push(`/campaign/${id}/summary`)} />
         ) : started ? (
-          <Button title="Terminar a limpeza" onPress={() => void finish.ask()} loading={finish.busy} />
+          <Button title="Terminar a limpeza" onPress={() => void finish.ask()} loading={finish.busy} done={finish.done} />
         ) : null
       }
     >

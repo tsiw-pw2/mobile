@@ -1,6 +1,7 @@
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { ApiError } from '@/api/client';
 import { AwningBand } from '@/components/Awning';
 import { Icon, type IconName } from '@/components/Icon';
@@ -9,6 +10,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Text, TextInput } from '@/components/Text';
 import { API_URL } from '@/lib/config';
 import { errorMessage, initials } from '@/lib/domain';
+import { SPRING_SNAPPY } from '@/lib/motion';
 import { colors, CONTROL_HEIGHT, palette, radius, shadows, spacing, tones, type, type Tone } from '@/lib/theme';
 
 // --- Botões ---
@@ -20,6 +22,8 @@ type ButtonProps = {
   variant?: 'primary' | 'secondary' | 'light' | 'danger' | 'ghost';
   icon?: IconName;
   loading?: boolean;
+  // Texto de confirmação: o botão fica verde, com um visto, antes de a página fechar (hooks/useDone).
+  done?: string | null;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   small?: boolean;
@@ -33,27 +37,35 @@ const BUTTONS = {
   ghost: { bg: 'transparent', fg: palette.neutral900 },
 } as const;
 
-export function Button({ title, onPress, variant = 'primary', icon, loading, disabled, style, small }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', icon, loading, done, disabled, style, small }: ButtonProps) {
   const { bg, fg } = BUTTONS[variant];
-  const isDisabled = disabled || loading;
+  const isDisabled = disabled || loading || !!done;
   return (
     <PressableScale
       accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
+      accessibilityLabel={done ?? title}
+      accessibilityState={{ disabled: !!isDisabled, busy: !!loading && !done }}
       onPress={onPress}
       disabled={isDisabled}
       style={[styles.button, small && styles.buttonSmall, { backgroundColor: bg }, disabled && { opacity: 0.5 }, style]}
     >
       {/* O texto fica sempre no sítio para o botão não mudar de largura ao carregar. */}
-      <View style={[styles.buttonContent, loading && { opacity: 0 }]}>
+      <View style={[styles.buttonContent, (loading || done) && { opacity: 0 }]}>
         {icon ? <Icon name={icon} size={20} color={fg} /> : null}
         <Text style={[small ? type.smallMedium : type.bodyMedium, { color: fg, textAlign: 'center' }]}>{title}</Text>
       </View>
-      {loading ? (
+      {loading && !done ? (
         <View style={styles.buttonSpinner}>
           <ActivityIndicator color={fg} />
         </View>
+      ) : null}
+      {done ? (
+        <Animated.View entering={FadeIn.duration(180)} style={[styles.buttonSpinner, styles.buttonDone]}>
+          <Animated.View entering={ZoomIn.springify().damping(SPRING_SNAPPY.damping).stiffness(SPRING_SNAPPY.stiffness).delay(60)}>
+            <Icon name="check" size={20} color={palette.neutral900} />
+          </Animated.View>
+          <Text style={type.bodyMedium}>{done}</Text>
+        </Animated.View>
       ) : null}
     </PressableScale>
   );
@@ -409,6 +421,7 @@ const styles = StyleSheet.create({
   buttonSmall: { minHeight: 44, paddingHorizontal: spacing.lg },
   buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   buttonSpinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  buttonDone: { flexDirection: 'row', gap: spacing.sm, borderRadius: radius.pill, backgroundColor: palette.green },
   iconButton: { borderRadius: radius.pill, backgroundColor: palette.neutral100, alignItems: 'center', justifyContent: 'center' },
   field: { marginBottom: spacing.lg },
   label: { ...type.smallMedium, marginBottom: spacing.sm },
