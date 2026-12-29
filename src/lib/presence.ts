@@ -1,4 +1,5 @@
 import type { CampaignListItem } from '@/api/types';
+import { todayIso } from './domain';
 
 // --- Conteúdo do QR de presença ---
 // Prefixo próprio para o leitor ignorar QR codes que não sejam da Mariva.
@@ -38,7 +39,7 @@ export function toIsoDay(value: string): string {
 
 // Ordem: a decorrer (por estado ou por data) › próximas (mais cedo primeiro) › passadas (mais recente primeiro).
 // Só as canceladas ficam de fora, para o voluntário ter sempre o QR das suas inscrições ativas.
-export function sortForPresence(items: CampaignListItem[], today = new Date().toISOString().slice(0, 10)) {
+export function sortForPresence(items: CampaignListItem[], today = todayIso()) {
   const rank = (c: CampaignListItem) => {
     const start = toIsoDay(c.startDate);
     const end = toIsoDay(c.endDate);

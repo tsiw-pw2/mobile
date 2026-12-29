@@ -11,7 +11,7 @@ Põe a app Mariva a correr neste computador, para eu a abrir no telemóvel com o
 
 O projeto tem duas pastas, lado a lado:
 - api (branch main): https://github.com/tsiw-pw2/api.git
-- mobile (branch redesenho): https://github.com/tsiw-pw2/mobile.git
+- mobile (branch main): https://github.com/tsiw-pw2/mobile.git
 
 Se ainda não existirem, clona-as. Depois lê mobile/COMO_RODAR.md até ao fim e segue os passos por essa ordem.
 
@@ -39,7 +39,7 @@ No fim, diz-me:
 
 - **Node.js 22 ou mais recente**
 - **pnpm**: `npm install -g pnpm`
-- **MySQL 8**, já a correr
+- **MySQL 8**, já a correr (ou um projeto no Supabase: ver `api/README.md`, "Usar o Supabase")
 - **Expo Go** no telemóvel (App Store ou Play Store), atualizado
 
 O telemóvel e o computador têm de estar na **mesma rede Wi-Fi**.
@@ -50,10 +50,10 @@ As duas pastas ficam lado a lado:
 
 ```bash
 git clone https://github.com/tsiw-pw2/api.git
-git clone -b redesenho https://github.com/tsiw-pw2/mobile.git
+git clone https://github.com/tsiw-pw2/mobile.git
 ```
 
-A versão nova da app está no branch `redesenho`. A API usa o `main`.
+A app e a API usam o branch `main`.
 
 ## 3. Preparar a API (só na primeira vez)
 

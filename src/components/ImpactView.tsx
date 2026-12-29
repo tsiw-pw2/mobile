@@ -84,7 +84,7 @@ export function ImpactView({ bottomSpace, leading }: Props) {
           </Text>
           <View style={styles.actions}>
             {kg > 0 ? <Button title="Partilhar" onPress={() => void share()} loading={sharing} /> : null}
-            {count === 0 ? <Button title="Procurar limpezas" onPress={() => router.navigate('/')} /> : null}
+            {count === 0 ? <Button title="Procurar limpezas" onPress={() => router.dismissTo('/')} /> : null}
             <Button title={count > 1 ? `Ver as ${cleanups}` : 'Ver as tuas limpezas'} variant="secondary" onPress={() => router.push('/profile/cleanups')} />
           </View>
         </View>

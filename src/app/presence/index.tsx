@@ -60,7 +60,7 @@ function MyTicket({ preferredId, fresh, onScan }: TicketProps) {
           <EmptyState
             title="Ainda não tens bilhetes"
             message="Quando te inscreveres numa limpeza, o teu QR aparece aqui."
-            action={{ title: 'Procurar limpezas', onPress: () => router.navigate('/') }}
+            action={{ title: 'Procurar limpezas', onPress: () => router.dismissTo('/') }}
           />
         )}
       </Screen>

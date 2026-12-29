@@ -72,6 +72,8 @@ type RequestOptions = {
 // Sem resposta neste tempo, o pedido é cancelado. Sem limite, um servidor inacessível (ex.: firewall
 // que ignora a ligação) deixa o ecrã a carregar até o sistema desistir, o que pode levar mais de um minuto.
 const REQUEST_TIMEOUT_MS = 10_000;
+// Uma fotografia com pouca rede na praia demora muito mais do que os outros pedidos.
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 async function rawFetch(path: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -80,7 +82,7 @@ async function rawFetch(path: string, options: RequestOptions): Promise<Response
   if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (options.auth !== false && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), isForm ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
   try {
     return await fetch(`${API_URL}${path}`, {
       method: options.method ?? 'GET',

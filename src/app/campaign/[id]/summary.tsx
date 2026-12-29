@@ -53,7 +53,7 @@ function Summary({ campaign }: { campaign: CampaignDetails }) {
         <Row icon="users" color={palette.sky} title={`${people} de ${plural(metrics.registrationsCount, 'inscrito', 'inscritos')} ${people === 1 ? 'apareceu' : 'apareceram'}`} detail="Ver a lista de presenças" onPress={() => router.push(`/campaign/${campaign.id}/people`)} />
         <Row icon="clock" color={palette.sun} title={`${formatNumber(people * each)} horas de voluntariado`} detail={`${plural(people, 'pessoa', 'pessoas')}, ${formatNumber(each)} ${each === 1 ? 'hora' : 'horas'} cada`} />
       </Card>
-      <Button title="Ver a campanha" variant="secondary" onPress={() => router.navigate(`/campaign/${campaign.id}`)} />
+      <Button title="Ver a campanha" variant="secondary" onPress={() => router.dismissTo(`/campaign/${campaign.id}`)} />
       <View style={{ position: 'absolute', left: -1000 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <ShareCard ref={card} intro="Tirámos" value={formatKg(kg)} text={`de lixo da ${campaign.beaches[0]?.name ?? 'praia'}`} detail={`${plural(people, 'pessoa', 'pessoas')}, ${fullDate(campaign.startDate)}`} />
       </View>

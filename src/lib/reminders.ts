@@ -35,6 +35,9 @@ export async function reminderPermission(): Promise<'granted' | 'denied' | 'unas
 export async function askReminderPermission(): Promise<boolean> {
   await writeValue(ASKED_KEY, true);
   if (!supported) return false;
+  // Desde o Android 13, a pergunta do sistema só aparece se já houver um canal de avisos.
+  // eslint-disable-next-line import/namespace -- existe, mas o lint não o reconhece no pacote compilado.
+  if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'Lembretes', importance: Notifications.AndroidImportance.DEFAULT });
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
@@ -47,11 +50,11 @@ export async function shouldAskForReminders(): Promise<boolean> {
 export const skipReminders = () => writeValue(ASKED_KEY, true);
 
 function reminderFor(c: CampaignDetails) {
-  const time = c.meetingTime?.slice(0, 5) ?? '09:00';
+  const time = c.meetingTime?.slice(0, 5);
   const date = subDays(parse(c.startDate.slice(0, 10), 'yyyy-MM-dd', new Date()), 1);
   date.setHours(EVE_HOUR, 0, 0, 0);
   const place = c.beaches[0] ? `Limpeza em ${shortBeach(c.beaches[0].name)}, ${c.meetingLocation}` : c.title;
-  return { date, title: `É amanhã às ${time}`, body: `${place}. ${whatToBringLabel(c.whatToBring)}.` };
+  return { date, title: time ? `É amanhã às ${time}` : 'É amanhã, hora a definir', body: `${place}. ${whatToBringLabel(c.whatToBring)}.` };
 }
 
 let queue: Promise<void> = Promise.resolve();

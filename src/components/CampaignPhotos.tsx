@@ -28,7 +28,7 @@ export function CampaignPhotos({ campaignId, canManage }: { campaignId: string; 
     setSource(from);
     try {
       if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-        await tray.warn({ title: 'Sem acesso à câmara', message: 'Autoriza-a nas definições do iPhone, ou escolhe uma fotografia que já tenhas.' });
+        await tray.warn({ title: 'Sem acesso à câmara', message: 'Autoriza-a nas definições do telemóvel, ou escolhe uma fotografia que já tenhas.' });
         return;
       }
       const result = from === 'camera' ? await ImagePicker.launchCameraAsync(OPTIONS) : await ImagePicker.launchImageLibraryAsync(OPTIONS);

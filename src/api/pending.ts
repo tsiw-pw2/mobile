@@ -63,12 +63,22 @@ async function sendAll(userId: string, retryFailed: boolean): Promise<number> {
   return sent;
 }
 
-let running: Promise<number> | null = null;
+let running: { key: string; promise: Promise<number> } | null = null;
 
-// Devolve quantas foram enviadas. Chamadas ao mesmo tempo partilham o mesmo envio.
+// Devolve quantas foram enviadas. Chamadas iguais ao mesmo tempo partilham o envio; as diferentes
+// (outra conta, ou a repetir os recusados) seguem a seguir ao que está a decorrer.
 export function sendPending(userId: string, retryFailed = false): Promise<number> {
-  running ??= sendAll(userId, retryFailed).finally(() => {
-    running = null;
-  });
-  return running;
+  const key = `${userId}:${retryFailed}`;
+  if (running?.key === key) return running.promise;
+  const before = running?.promise.catch(() => 0) ?? Promise.resolve(0);
+  const current = {
+    key,
+    promise: before
+      .then(() => sendAll(userId, retryFailed))
+      .finally(() => {
+        if (running === current) running = null;
+      }),
+  };
+  running = current;
+  return current.promise;
 }

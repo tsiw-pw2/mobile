@@ -45,7 +45,7 @@ export default function CleanupsScreen() {
             </View>
           }
           ListEmptyComponent={
-            <EmptyState title="Ainda não tens limpezas" message="As limpezas em que te inscreveres aparecem aqui." action={{ title: 'Procurar limpezas', onPress: () => router.navigate('/') }} />
+            <EmptyState title="Ainda não tens limpezas" message="As limpezas em que te inscreveres aparecem aqui." action={{ title: 'Procurar limpezas', onPress: () => router.dismissTo('/') }} />
           }
           ListFooterComponent={history.isFetchingNextPage ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
           renderItem={({ item, index }) => <CleanupTicket item={item} last={index === items.length - 1} />}

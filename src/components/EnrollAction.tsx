@@ -17,7 +17,7 @@ type Props = {
   onEnrollFailed?: () => void;
 };
 
-const seeOthers = () => router.navigate({ pathname: '/', params: { view: 'list' } });
+const seeOthers = () => router.dismissTo({ pathname: '/', params: { view: 'list' } });
 
 // Porque é que esta campanha não aceita inscrições; null se aceitar.
 function closedReason(c: PublicCampaign): string | null {
