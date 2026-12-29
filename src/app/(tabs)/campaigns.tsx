@@ -1,112 +1,61 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { keys, useAllBeaches, useCampaigns, usePublicMap } from '@/api/queries';
-import type { CampaignScope } from '@/api/services';
 import type { CampaignStatusKey } from '@/api/types';
-import { CampaignListCard, CampaignOverview } from '@/components/CampaignCards';
+import { CampaignListCard } from '@/components/CampaignCards';
+import { CampaignFilters, filterLabels, NO_FILTERS } from '@/components/CampaignFilters';
 import { Screen } from '@/components/Screen';
 import { useTabBarSpace } from '@/components/TabBar';
 import { Text } from '@/components/Text';
-import { useTray } from '@/components/Tray';
 import { Chip, EmptyState, ErrorState, IconButton, Loading, OfflineNotice, SearchBar } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useDebounced } from '@/hooks/useDebounced';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
-import { DATE_FILTERS, dateFilterRange, type DateFilterKey } from '@/lib/dateFilters';
-import { CAMPAIGN_STATUSES, canManage, districtCodeFromLabel, districtLabel, DISTRICTS, plural, statusInfo } from '@/lib/domain';
-import { colors, spacing, type } from '@/lib/theme';
+import { dateFilterRange } from '@/lib/dateFilters';
+import { canManage, plural } from '@/lib/domain';
+import { colors, CONTROL_HEIGHT, palette, spacing, type } from '@/lib/theme';
 
-const ALL = 'all';
-// Versões curtas para o filtro caber numa linha.
-const SHORT_STATUS: Partial<Record<CampaignStatusKey, string>> = {
-  aberta_inscricoes: 'Abertas',
-  encerrada_inscricoes: 'Encerradas',
-};
-
-const SCOPES: { key: CampaignScope; label: string }[] = [
-  { key: 'all', label: 'Todas' },
-  { key: 'mine', label: 'As minhas' },
+// Botões de estado, por esta ordem. "Todas" fica à frente, mas a página abre nas que aceitam inscrições.
+const STATES: { key: CampaignStatusKey | null; label: string }[] = [
+  { key: null, label: 'Todas' },
+  { key: 'aberta_inscricoes', label: 'Abertas' },
+  { key: 'em_progresso', label: 'Em progresso' },
+  { key: 'encerrada_inscricoes', label: 'Encerradas' },
+  { key: 'planeada', label: 'Planeadas' },
+  { key: 'concluida', label: 'Concluídas' },
+  { key: 'cancelada', label: 'Canceladas' },
 ];
+// Nestes interessa a mais próxima primeiro; nos outros, a mais recente.
+const SOONEST_FIRST = new Set<CampaignStatusKey | null>(['aberta_inscricoes', 'em_progresso', 'encerrada_inscricoes', 'planeada']);
 
 export default function CampaignsScreen() {
-  const tray = useTray();
   const client = useQueryClient();
   const { profile } = useAuth();
   const tabBar = useTabBarSpace();
   const [search, setSearch] = useState('');
-  const [scope, setScope] = useState<CampaignScope>('all');
-  const [status, setStatus] = useState<CampaignStatusKey | null>(null);
-  const [district, setDistrict] = useState<string | null>(null);
-  const [beachId, setBeachId] = useState<string | null>(null);
-  const [dates, setDates] = useState<DateFilterKey | null>(null);
+  const [status, setStatus] = useState<CampaignStatusKey | null>('aberta_inscricoes');
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
   const beaches = useAllBeaches().data;
-  const beach = beaches?.find((b) => b.id === beachId);
+  const active = filterLabels(filters, beaches);
   const q = useDebounced(search.trim());
-  const filtered = q !== '' || status != null || scope !== 'all' || district != null || beachId != null || dates != null;
-  // Sem filtros, a lista são as que já aconteceram; as marcadas aparecem por cima, em secções.
+  const filtered = q !== '' || active.length > 0;
   const { data, error, isPending, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useCampaigns({
     q: q || undefined,
-    status: status ?? (filtered ? undefined : 'concluida'),
-    scope,
-    district: district ?? undefined,
-    beach: beachId ?? undefined,
-    ...(dates ? dateFilterRange(dates) : {}),
+    status: status ?? undefined,
+    soonestFirst: SOONEST_FIRST.has(status),
+    scope: filters.mine ? 'mine' : 'all',
+    district: filters.district ?? undefined,
+    beach: filters.beachId ?? undefined,
+    ...(filters.dates ? dateFilterRange(filters.dates) : {}),
   });
-  const anyScheduled = (usePublicMap().data?.pins.length ?? 0) > 0;
+  const pins = usePublicMap().data?.pins;
   const { refreshing, onRefresh } = usePullToRefresh(() => Promise.all([refetch(), client.invalidateQueries({ queryKey: keys.publicMap })]));
   // Atualizar ao voltar ao separador (ex.: inscrições feitas noutro telemóvel).
   useRefreshOnFocus([...keys.campaigns, 'list']);
   useRefreshOnFocus(keys.publicMap);
-
-  function chooseStatus() {
-    tray.choose({
-      title: 'Estado',
-      selected: status ?? ALL,
-      choices: [{ key: ALL, label: 'Todos os estados' }, ...CAMPAIGN_STATUSES.map((s) => ({ key: s.key, label: s.label }))],
-      onSelect: (key) => setStatus(CAMPAIGN_STATUSES.find((s) => s.key === key)?.key ?? null),
-    });
-  }
-
-  function chooseDistrict() {
-    // Só os distritos com praias; sem essa lista, mostramos todos.
-    const codes = beaches ? new Set(beaches.map((b) => districtCodeFromLabel(b.district))) : null;
-    tray.choose({
-      title: 'Distrito',
-      selected: district ?? ALL,
-      choices: [
-        { key: ALL, label: 'Todos os distritos' },
-        ...DISTRICTS.filter((d) => !codes || codes.has(d.code)).map((d) => ({ key: d.code, label: d.label })),
-      ],
-      onSelect: (key) => {
-        const next = key === ALL ? null : key;
-        setDistrict(next);
-        // Uma praia de outro distrito nunca daria resultados.
-        if (next && beach && districtCodeFromLabel(beach.district) !== next) setBeachId(null);
-      },
-    });
-  }
-
-  function chooseBeach() {
-    const options = (beaches ?? []).filter((b) => !district || districtCodeFromLabel(b.district) === district);
-    tray.choose({
-      title: 'Praia',
-      selected: beachId ?? ALL,
-      // Pode haver praias com o mesmo nome: o concelho distingue-as.
-      choices: [{ key: ALL, label: 'Todas as praias' }, ...options.map((b) => ({ key: b.id, label: `${b.name}, ${b.municipality}` }))],
-      onSelect: (key) => setBeachId(key === ALL ? null : key),
-    });
-  }
-
-  function chooseDates() {
-    tray.choose({
-      title: 'Data',
-      selected: dates ?? ALL,
-      choices: [{ key: ALL, label: 'Qualquer data' }, ...DATE_FILTERS],
-      onSelect: (key) => setDates(DATE_FILTERS.find((d) => d.key === key)?.key ?? null),
-    });
-  }
 
   return (
     <Screen
@@ -117,21 +66,36 @@ export default function CampaignsScreen() {
     >
       <View style={styles.search}>
         <SearchBar value={search} onChangeText={setSearch} placeholder="Nome da limpeza" />
+        <View>
+          <IconButton
+            icon="sliders-horizontal"
+            label={active.length > 0 ? `Filtros: ${active.join(', ')}` : 'Filtros'}
+            elevated
+            size={CONTROL_HEIGHT}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowFilters(true);
+            }}
+          />
+          {active.length > 0 ? (
+            <View style={styles.count} pointerEvents="none">
+              <Text style={styles.countText}>{active.length}</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={styles.filters}>
-        {SCOPES.map((s) => (
-          <Chip key={s.key} label={s.label} selected={scope === s.key} onPress={() => setScope(s.key)} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.strip} contentContainerStyle={styles.states}>
+        {STATES.map((s) => (
+          <Chip key={s.label} label={s.label} selected={status === s.key} onPress={() => setStatus(s.key)} />
         ))}
-        <Chip label={status ? (SHORT_STATUS[status] ?? statusInfo(status).label) : 'Estado'} selected={status != null} onPress={chooseStatus} dropdown />
-        <Chip label={DATE_FILTERS.find((d) => d.key === dates)?.label ?? 'Data'} selected={dates != null} onPress={chooseDates} dropdown />
-        <Chip label={district ? districtLabel(district) : 'Distrito'} selected={district != null} onPress={chooseDistrict} dropdown />
-        <Chip label={beach?.name ?? 'Praia'} selected={beachId != null} onPress={chooseBeach} dropdown />
       </ScrollView>
 
       {!data ? (
         isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <FlatList
+          // Outro estado ou filtro é outra lista: começa no topo.
+          key={[status, ...Object.values(filters)].join()}
           data={data.items}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: tabBar + spacing.xl }]}
@@ -145,31 +109,38 @@ export default function CampaignsScreen() {
           ListHeaderComponent={
             <View style={{ gap: spacing.md }}>
               <OfflineNotice />
-              {!filtered ? (
-                <CampaignOverview userId={profile?.id} manages={canManage(profile)} hasPast={data.items.length > 0} />
-              ) : data.items.length > 0 ? (
-                <Text style={styles.soft}>{plural(data.total, 'limpeza', 'limpezas')}</Text>
-              ) : null}
+              {data.items.length > 0 ? <Text style={styles.soft}>{[plural(data.total, 'limpeza', 'limpezas'), ...active].join(', ')}</Text> : null}
             </View>
           }
           ListEmptyComponent={
-            filtered ? (
-              <EmptyState title="Nada com esses filtros" message="Experimenta mudar os filtros ou o nome." />
-            ) : anyScheduled ? undefined : (
-              <EmptyState title="Ainda não há limpezas" message="Quando houver limpezas marcadas, aparecem aqui." />
-            )
+            <EmptyState
+              title={filtered ? 'Nada com esses filtros' : status ? 'Nenhuma limpeza neste estado' : 'Ainda não há limpezas'}
+              message={filtered ? 'Experimenta mudar o estado, os filtros ou o nome.' : status ? 'Escolhe outro estado para veres mais limpezas.' : 'As novas limpezas aparecem aqui.'}
+              action={active.length > 0 ? { title: 'Limpar filtros', onPress: () => setFilters(NO_FILTERS) } : status ? { title: 'Ver em todos os estados', onPress: () => setStatus(null) } : undefined}
+            />
           }
           ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ margin: spacing.lg }} /> : undefined}
-          renderItem={({ item }) => <CampaignListCard item={item} />}
+          renderItem={({ item }) => <CampaignListCard item={item} pin={pins?.find((p) => p.campaignId === item.id)} />}
         />
       )}
+      <CampaignFilters
+        open={showFilters}
+        onClose={() => setShowFilters(false)}
+        value={filters}
+        onChange={setFilters}
+        beaches={beaches}
+        resultLabel={!data ? 'Ver limpezas' : data.total === 0 ? 'Nenhuma limpeza' : `Ver ${plural(data.total, 'limpeza', 'limpezas')}`}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  search: { flexDirection: 'row', paddingHorizontal: spacing.lg },
-  filters: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  search: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg },
+  count: { position: 'absolute', top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.neutral900 },
+  countText: { ...type.smallMedium, fontSize: 12, lineHeight: 16, color: palette.white },
+  strip: { flexGrow: 0, flexShrink: 0 },
+  states: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   list: { flexGrow: 1, gap: spacing.sm, paddingHorizontal: spacing.lg },
   soft: { ...type.small, color: colors.textSoft },
 });

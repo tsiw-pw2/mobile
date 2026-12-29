@@ -211,6 +211,8 @@ export async function listCampaigns(params: {
   beach?: string;
   from?: string;
   to?: string;
+  /** Da mais próxima para a mais distante; por omissão, a API dá a ordem contrária. */
+  soonestFirst?: boolean;
 }) {
   const body = await api(
     `/campaigns${query({
@@ -222,6 +224,7 @@ export async function listCampaigns(params: {
       beach: params.beach,
       from: params.from,
       to: params.to,
+      order: params.soonestFirst ? 'soonest' : undefined,
       scope: params.scope && params.scope !== 'all' ? params.scope : undefined,
     })}`,
   );
