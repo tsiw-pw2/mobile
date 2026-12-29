@@ -33,12 +33,12 @@ export default function EditBeachScreen() {
       title="Editar praia"
       beach={beach}
       submitLabel="Guardar"
+      doneLabel="Guardado"
       onSubmit={async (draft) => {
         await update.mutateAsync({ id, draft });
-        goBack();
       }}
     >
-      <Button title="Eliminar praia" variant="danger" onPress={() => void handleDelete()} />
+      {(busy) => <Button title="Eliminar praia" variant="danger" onPress={() => void handleDelete()} disabled={busy} />}
     </BeachForm>
   );
 }

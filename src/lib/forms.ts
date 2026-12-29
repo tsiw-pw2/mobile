@@ -146,7 +146,7 @@ const coordinate = (max: number, missing: string, invalid: string) =>
 
 export const beachForm = z.object({
   name: z.string().trim().min(1, 'Indica o nome da praia.').max(255, 'O nome é demasiado longo.'),
-  municipality: z.string().trim().min(1, 'Indica o concelho.').max(128, 'O concelho é demasiado longo.'),
+  municipality: z.string().trim().min(1, 'Escolhe o concelho.').max(128, 'O concelho é demasiado longo.'),
   district: z.string().min(1, 'Escolhe o distrito.'),
   latitude: coordinate(90, 'Indica a latitude.', 'Latitude inválida.'),
   longitude: coordinate(180, 'Indica a longitude.', 'Longitude inválida.'),

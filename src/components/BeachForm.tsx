@@ -1,26 +1,33 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ReactNode } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import type { Beach, BeachDraft } from '@/api/types';
-import { FormError, FormField } from '@/components/form';
+import { FormError, FormField, FormSelectField } from '@/components/form';
 import { LocationPicker } from '@/components/LocationPicker';
-import { Screen } from '@/components/Screen';
-import { Button, Chip, FieldLabel } from '@/components/ui';
+import { goBack, Screen } from '@/components/Screen';
+import { Button } from '@/components/ui';
+import { useDone } from '@/hooks/useDone';
 import { DISTRICTS, districtCodeFromLabel } from '@/lib/domain';
 import { beachForm, parseCoordinate, showServerError } from '@/lib/forms';
+import { municipalitiesOf } from '@/lib/municipalities';
 import { spacing } from '@/lib/theme';
+
+const DISTRICT_OPTIONS = DISTRICTS.map((d) => ({ key: d.code, label: d.label }));
 
 type Props = {
   title: string;
   beach?: Beach;
   submitLabel: string;
+  // O que o botão mostra depois de guardar, antes de a página fechar.
+  doneLabel: string;
   onSubmit: (draft: BeachDraft) => Promise<void>;
-  // Ações extra por baixo do botão (ex.: eliminar).
-  children?: ReactNode;
+  // Ações extra por baixo do formulário (ex.: eliminar). `busy`: está a guardar ou acabou de guardar.
+  children?: (busy: boolean) => ReactNode;
 };
 
-export function BeachForm({ title, beach, submitLabel, onSubmit, children }: Props) {
+export function BeachForm({ title, beach, submitLabel, doneLabel, onSubmit, children }: Props) {
+  const { done, finish } = useDone();
   const { control, handleSubmit, setError, setValue, formState } = useForm({
     resolver: zodResolver(beachForm),
     defaultValues: {
@@ -31,7 +38,10 @@ export function BeachForm({ title, beach, submitLabel, onSubmit, children }: Pro
       longitude: beach?.longitude ?? '',
     },
   });
-  const [latitude, longitude] = useWatch({ control, name: ['latitude', 'longitude'] });
+  const [latitude, longitude, district, municipality] = useWatch({ control, name: ['latitude', 'longitude', 'district', 'municipality'] });
+  // Uma praia antiga pode ter um concelho escrito de outra forma: mantém-se na lista para não se perder.
+  const known = municipalitiesOf(district);
+  const municipalities = municipality && !known.includes(municipality) ? [municipality, ...known] : known;
 
   const submit = handleSubmit(async (values) => {
     try {
@@ -40,6 +50,7 @@ export function BeachForm({ title, beach, submitLabel, onSubmit, children }: Pro
         latitude: parseCoordinate(values.latitude),
         longitude: parseCoordinate(values.longitude),
       });
+      finish(doneLabel, goBack);
     } catch (e) {
       showServerError(e, values, setError);
     }
@@ -52,24 +63,26 @@ export function BeachForm({ title, beach, submitLabel, onSubmit, children }: Pro
   }
 
   return (
-    <Screen title={title} form footer={<Button title={submitLabel} onPress={() => void submit()} loading={formState.isSubmitting} />}>
+    <Screen title={title} form footer={<Button title={submitLabel} onPress={() => void submit()} loading={formState.isSubmitting} done={done} />}>
       <FormField control={control} name="name" label="Nome" placeholder="Praia de Matosinhos" />
-      <FormField control={control} name="municipality" label="Concelho" placeholder="Matosinhos" />
-
-      <FieldLabel>Distrito</FieldLabel>
-      <Controller
+      <FormSelectField
         control={control}
         name="district"
-        render={({ field, fieldState }) => (
-          <>
-            <View style={styles.chips}>
-              {DISTRICTS.map((d) => (
-                <Chip key={d.code} label={d.label} selected={field.value === d.code} onPress={() => field.onChange(d.code)} />
-              ))}
-            </View>
-            <FormError>{fieldState.error?.message}</FormError>
-          </>
-        )}
+        label="Distrito"
+        placeholder="Escolher distrito"
+        options={DISTRICT_OPTIONS}
+        onSelect={(next) => {
+          // O concelho é do distrito anterior.
+          if (next !== district) setValue('municipality', '', { shouldDirty: true });
+        }}
+      />
+      <FormSelectField
+        control={control}
+        name="municipality"
+        label="Concelho"
+        placeholder={district ? 'Escolher concelho' : 'Escolhe primeiro o distrito'}
+        options={municipalities.map((m) => ({ key: m, label: m }))}
+        disabled={!district}
       />
 
       <LocationPicker latitude={parseCoordinate(latitude)} longitude={parseCoordinate(longitude)} onPick={pick} />
@@ -84,12 +97,11 @@ export function BeachForm({ title, beach, submitLabel, onSubmit, children }: Pro
       </View>
 
       <FormError>{formState.errors.root?.message}</FormError>
-      {children}
+      {children?.(formState.isSubmitting || !!done)}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   inline: { flexDirection: 'row', gap: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
 });
