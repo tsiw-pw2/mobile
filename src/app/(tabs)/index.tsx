@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keys, useParticipatingCampaigns, usePublicMap } from '@/api/queries';
@@ -16,7 +16,7 @@ import { useTabBarSpace } from '@/components/TabBar';
 import { ScreenHeader } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
-import { Badge, Button, Card, EmptyState, IconButton, isOffline, OfflineNotice, SearchBar } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, IconButton, isOffline, Loading, OfflineNotice, SearchBar } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useAskLocation } from '@/hooks/useAskLocation';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
@@ -25,7 +25,11 @@ import { canManage, errorMessage, freePlaces, placeLabel, plural, shortBeach, sh
 import { openDirections } from '@/lib/share';
 import { colors, CONTROL_HEIGHT, palette, radius, shadows, spacing, type } from '@/lib/theme';
 
-const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const plain = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
 
 export default function MapScreen() {
   const { profile } = useAuth();
@@ -55,10 +59,7 @@ export default function MapScreen() {
   const beaches = useMemo(() => (map ? [...map.pins, ...map.beaches] : []), [map]);
   const active = useMemo(() => new Set(pins.map((p) => p.beachId)), [pins]);
   const enrolledCampaigns = useMemo(() => new Set(mine?.map((c) => c.id)), [mine]);
-  const enrolled = useMemo(
-    () => new Set(pins.filter((p) => enrolledCampaigns.has(p.campaignId)).map((p) => p.beachId)),
-    [pins, enrolledCampaigns],
-  );
+  const enrolled = useMemo(() => new Set(pins.filter((p) => enrolledCampaigns.has(p.campaignId)).map((p) => p.beachId)), [pins, enrolledCampaigns]);
 
   const pin = pins.find((p) => p.beachId === selectedId) ?? null;
   const idle = map?.beaches.find((b) => b.beachId === selectedId) ?? null;
@@ -104,10 +105,7 @@ export default function MapScreen() {
   }, [beaches, active, search]);
 
   // Uma campanha em várias praias aparece uma vez na lista.
-  const campaigns = useMemo(
-    () => [...new Map(pins.map((p) => [p.campaignId, p])).values()].sort((a, b) => a.startDate.localeCompare(b.startDate)),
-    [pins],
-  );
+  const campaigns = useMemo(() => [...new Map(pins.map((p) => [p.campaignId, p])).values()].sort((a, b) => a.startDate.localeCompare(b.startDate)), [pins]);
 
   const searchRow = (
     <View style={styles.searchRow}>
@@ -120,7 +118,10 @@ export default function MapScreen() {
           label={listView ? 'Ver no mapa' : 'Ver em lista'}
           size={CONTROL_HEIGHT}
           elevated
-          onPress={() => router.setParams({ view: listView ? undefined : 'list' })}
+          onPress={() => {
+            setOpenId(null);
+            router.setParams({ view: listView ? undefined : 'list' });
+          }}
         />
       )}
     </View>
@@ -163,6 +164,8 @@ export default function MapScreen() {
           ListEmptyComponent={
             error && !map ? (
               <EmptyState mood="sad" title="Sem ligação" message="Não conseguimos mostrar as limpezas." action={{ title: 'Tentar outra vez', onPress: () => void refetch() }} />
+            ) : isPending ? (
+              <Loading />
             ) : (
               <EmptyState title="Ainda não há limpezas marcadas" message="Volta em breve ou explora as praias." />
             )
@@ -179,15 +182,18 @@ export default function MapScreen() {
       <CampaignMap ref={mapRef} beaches={beaches} active={active} enrolled={enrolled} selectedId={selectedId} showsUser={showsUser} onSelect={selectBeach} />
 
       <View style={[styles.top, { top: insets.top + spacing.sm }]} pointerEvents="box-none">
-        {selectedId ? <IconButton icon="chevron-left" label="Voltar ao mapa todo" elevated onPress={() => selectBeach(null)} /> : <View />}
-        <View style={{ gap: spacing.sm }}>
-          {signIn}
-          {manages ? <IconButton icon="plus" label="Nova praia" elevated onPress={() => router.push('/beach/new')} /> : null}
+        {pin || idle ? <IconButton icon="chevron-left" label="Voltar ao mapa todo" elevated onPress={() => selectBeach(null)} /> : null}
+        <View style={{ flex: 1 }} pointerEvents="none">
+          <Text style={type.title} accessibilityRole="header">
+            Praias
+          </Text>
         </View>
+        {signIn}
+        {manages ? <IconButton icon="plus" label="Nova praia" elevated onPress={() => router.push('/beach/new')} /> : null}
       </View>
 
       <View style={[styles.bottom, { bottom }]} pointerEvents="box-none">
-        <IconButton icon="navigation" label="Ir para a minha localização" elevated onPress={() => void locate()} style={{ alignSelf: 'flex-end' }} />
+        <IconButton icon="locate" label="Ir para a minha localização" elevated onPress={() => void locate()} style={{ alignSelf: 'flex-end' }} />
         <OfflineNotice />
         {isPending ? (
           <StatusCard icon="clock" title="A procurar limpezas..." text="Só um momento." />
@@ -196,7 +202,7 @@ export default function MapScreen() {
             <Button title="Tentar outra vez" variant="secondary" small onPress={() => void refetch()} style={{ alignSelf: 'flex-start' }} />
           </StatusCard>
         ) : pin ? (
-          <PinBar pin={pin} enrolled={enrolledCampaigns.has(pin.campaignId)} onPress={() => setOpenId(pin.campaignId)} />
+          <PinBar pin={pin} enrolled={enrolledCampaigns.has(pin.campaignId)} manages={manages} onPress={() => setOpenId(pin.campaignId)} />
         ) : idle ? (
           <IdleBeachCard beach={idle} manages={manages} />
         ) : (
@@ -209,14 +215,7 @@ export default function MapScreen() {
       </View>
 
       {pin && openId ? (
-        <CampaignSheet
-          key={pin.beachId}
-          pin={pin}
-          campaignId={openId}
-          registered={enrolledCampaigns.has(openId)}
-          onOpenCampaign={setOpenId}
-          onClose={() => setOpenId(null)}
-        />
+        <CampaignSheet key={pin.beachId} pin={pin} campaignId={openId} registered={enrolledCampaigns.has(openId)} onOpenCampaign={setOpenId} onClose={() => setOpenId(null)} />
       ) : null}
     </View>
   );
@@ -252,26 +251,36 @@ function CampaignItem({ pin, enrolled, onPress }: { pin: MapPin; enrolled: boole
   );
 }
 
-function PinBar({ pin, enrolled, onPress }: { pin: MapPin; enrolled: boolean; onPress: () => void }) {
+function EditBeachButton({ beach }: { beach: MapBeach }) {
+  return <IconButton icon="pencil" label={`Editar ${beach.beachName}`} onPress={() => router.push(`/beach/${beach.beachId}`)} />;
+}
+
+function PinBar({ pin, enrolled, manages, onPress }: { pin: MapPin; enrolled: boolean; manages: boolean; onPress: () => void }) {
   const free = freePlaces(pin);
   const detail = enrolled ? pin.meetingTime : free == null ? pin.meetingTime : free === 0 ? 'lotada' : plural(free, 'vaga', 'vagas');
   return (
-    <PressableScale onPress={onPress} pressedScale={0.98} accessibilityRole="button" accessibilityLabel={`${pin.title}. Ver a limpeza`} style={styles.bar}>
-      <MiniAwning name={pin.beachName} size={34} />
-      <View style={{ flex: 1 }}>
-        <Text style={type.bodyMedium} numberOfLines={1}>
-          {shortBeach(pin.beachName)}
-        </Text>
-        <Text style={styles.soft}>{[shortDay(pin.startDate), detail].filter(Boolean).join(', ')}</Text>
-      </View>
+    // O lápis fica ao lado, e não dentro, do botão que abre a limpeza: assim o leitor de ecrã chega aos dois.
+    <View style={styles.bar}>
+      <PressableScale onPress={onPress} pressedScale={0.98} accessibilityRole="button" accessibilityLabel={`${pin.title}. Ver a limpeza`} style={styles.barMain}>
+        <MiniAwning name={pin.beachName} size={34} />
+        <View style={{ flex: 1 }}>
+          <Text style={type.bodyMedium} numberOfLines={1}>
+            {shortBeach(pin.beachName)}
+          </Text>
+          <Text style={styles.soft}>{[shortDay(pin.startDate), detail].filter(Boolean).join(', ')}</Text>
+        </View>
+      </PressableScale>
+      {manages ? <EditBeachButton beach={pin} /> : null}
       {enrolled ? (
         <Badge label="Inscrito" tone="green" />
       ) : (
-        <View style={styles.go}>
-          <Icon name="chevron-right" size={20} color={palette.white} />
-        </View>
+        <Pressable onPress={onPress} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={styles.go}>
+            <Icon name="chevron-right" size={20} color={palette.white} />
+          </View>
+        </Pressable>
       )}
-    </PressableScale>
+    </View>
   );
 }
 
@@ -284,7 +293,7 @@ function IdleBeachCard({ beach, manages }: { beach: MapBeach; manages: boolean }
           <Text style={type.label}>{beach.beachName}</Text>
           <Text style={styles.soft}>{placeLabel(beach)}</Text>
         </View>
-        {manages ? <IconButton icon="pencil" label={`Editar ${beach.beachName}`} onPress={() => router.push(`/beach/${beach.beachId}`)} /> : null}
+        {manages ? <EditBeachButton beach={beach} /> : null}
         <IconButton icon="navigation" label="Como chegar" onPress={() => void openDirections(beach)} />
       </View>
       {manages ? (
@@ -311,7 +320,7 @@ function StatusCard({ icon, title, text, children }: { icon: IconName; title: st
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.white },
-  top: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  top: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44 },
   bottom: { position: 'absolute', left: spacing.lg, right: spacing.lg, gap: spacing.md },
   searchRow: { flexDirection: 'row', gap: spacing.sm },
   listHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
@@ -330,6 +339,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.white,
     boxShadow: shadows.elevated,
   },
+  barMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
   go: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.neutral900 },
   floating: { gap: spacing.lg, padding: spacing.lg, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: palette.white, boxShadow: shadows.elevated },
 });

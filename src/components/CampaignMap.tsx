@@ -27,14 +27,21 @@ const MOVE_MS = 450;
 // O ponto escolhido fica acima do cartão, e não atrás dele.
 const LIFT = 0.12;
 
+const regionAround = (latitude: number, longitude: number, delta = BEACH_DELTA): Region => ({ latitude: latitude - delta * LIFT, longitude, latitudeDelta: delta, longitudeDelta: delta });
+
 export default function CampaignMap({ ref, beaches, active, enrolled, selectedId, showsUser, onSelect }: CampaignMapProps) {
   const map = useRef<MapView>(null);
   const { width } = useWindowDimensions();
-  const [region, setRegion] = useState<Region>(PORTUGAL_REGION);
+  // Ao voltar da pesquisa ou da lista, o mapa abre já na praia escolhida.
+  const [initialRegion] = useState<Region>(() => {
+    const beach = beaches.find((b) => b.beachId === selectedId);
+    return beach ? regionAround(Number(beach.latitude), Number(beach.longitude)) : PORTUGAL_REGION;
+  });
+  const [region, setRegion] = useState<Region>(initialRegion);
 
   useImperativeHandle(ref, () => ({
     moveTo(latitude, longitude, delta = BEACH_DELTA) {
-      map.current?.animateToRegion({ latitude: latitude - delta * LIFT, longitude, latitudeDelta: delta, longitudeDelta: delta }, MOVE_MS);
+      map.current?.animateToRegion(regionAround(latitude, longitude, delta), MOVE_MS);
     },
   }));
 
@@ -65,7 +72,7 @@ export default function CampaignMap({ ref, beaches, active, enrolled, selectedId
     <MapView
       ref={map}
       style={StyleSheet.absoluteFill}
-      initialRegion={PORTUGAL_REGION}
+      initialRegion={initialRegion}
       onRegionChangeComplete={setRegion}
       onPress={(e) => {
         // No iPhone, tocar num marcador também chega aqui.

@@ -4,6 +4,7 @@ import type { Tabs } from 'expo-router/js-tabs';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
+import { ProgressiveBlur } from '@/components/ProgressiveBlur';
 import { DRAWER_CLOSE } from '@/lib/motion';
 import { palette, radius, shadows, spacing } from '@/lib/theme';
 
@@ -17,7 +18,7 @@ const ICONS: Record<string, IconName> = {
   index: 'map',
   impact: 'chart-column',
   people: 'users',
-  profile: 'user',
+  profile: 'settings',
 };
 
 // Espaço que a barra ocupa em baixo: o conteúdo dos separadores acaba acima dela.
@@ -29,14 +30,15 @@ export function useTabBarSpace() {
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 // Pílula preta só com ícones; o separador ativo é um círculo branco com o ícone a preto.
-// Cada ecrã decide, com `tabBarStyle`, a cor da faixa por trás da pílula ou se a barra se esconde.
+// Cada ecrã decide, com `tabBarStyle`, se há fundo desfocado por trás da pílula (com cor) ou se a barra se esconde.
 export function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
   const space = useTabBarSpace();
   const strip = StyleSheet.flatten(descriptors[state.routes[state.index].key].options.tabBarStyle) as ViewStyle | undefined;
   if (strip?.display === 'none') return null;
   return (
     // Quando volta depois de se esconder, espera que a folha acabe de descer.
-    <Animated.View entering={FadeIn.delay(DRAWER_CLOSE.duration).duration(140)} style={[styles.anchor, { height: space + spacing.sm, backgroundColor: strip?.backgroundColor }]} pointerEvents={strip?.backgroundColor ? 'auto' : 'box-none'}>
+    <Animated.View entering={FadeIn.delay(DRAWER_CLOSE.duration).duration(140)} style={[styles.anchor, { height: space + spacing.sm }]} pointerEvents="box-none">
+      {strip?.backgroundColor ? <ProgressiveBlur style={StyleSheet.absoluteFill} /> : null}
       <View style={styles.bar} accessibilityRole="tablist">
         {state.routes.map((route, i) => {
           const active = state.index === i;

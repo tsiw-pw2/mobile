@@ -32,7 +32,8 @@ export function ScreenHeader({ title, subtitle, eyebrow, leading = 'back', onLea
     <IconButton icon={leading === 'back' ? 'chevron-left' : 'x'} label={leading === 'back' ? 'Voltar' : 'Fechar'} onPress={onLeading} elevated={elevated} />
   );
   const heading = (
-    <View style={{ flex: leading === 'none' ? 1 : undefined, gap: spacing.xs }}>
+    // Só estica ao lado de `right`: sozinho na coluna, ficaria com altura 0 e o conteúdo tapava o título.
+    <View style={{ flex: !button && right ? 1 : undefined, gap: spacing.xs }}>
       {eyebrow ? <Text style={type.body}>{eyebrow}</Text> : null}
       <Text style={type.title} accessibilityRole="header">
         {title}

@@ -24,8 +24,8 @@ export function clusterBeaches(beaches: MapBeach[], active: Set<string>, pixelsP
     }
     const latitude = Number(beach.latitude);
     const x = Number(beach.longitude) * pixelsPerDegree;
-    // Um grau de latitude ocupa mais ecrã do que um de longitude, tanto mais quanto mais a norte.
-    const y = (latitude * pixelsPerDegree) / Math.cos((latitude * Math.PI) / 180);
+    // Projeção do mapa (Mercator): um grau de latitude ocupa mais ecrã do que um de longitude.
+    const y = Math.log(Math.tan(Math.PI / 4 + (latitude * Math.PI) / 360)) * (180 / Math.PI) * pixelsPerDegree;
     const near = groups.find((g) => Math.hypot(g.x - x, g.y - y) < MIN_DISTANCE_PX);
     if (near) near.beaches.push(beach);
     else groups.push({ x, y, beaches: [beach] });

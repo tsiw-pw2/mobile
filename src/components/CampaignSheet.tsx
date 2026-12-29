@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePublicCampaign } from '@/api/queries';
@@ -26,7 +26,7 @@ type Props = {
 // Sobe ao aparecer e desce sempre que sai, seja qual for o botão que a fecha.
 const ENTER = SlideInDown.duration(DRAWER_OPEN.duration).easing(DRAWER_OPEN.easing);
 const EXIT = SlideOutDown.duration(DRAWER_CLOSE.duration).easing(DRAWER_CLOSE.easing);
-// Arrasto a partir do qual a folha muda de tamanho.
+// Arrasto a partir do qual a folha muda de tamanho ou fecha.
 const DRAG_PX = 60;
 const HALF_HEIGHT = 470;
 
@@ -39,34 +39,70 @@ export function CampaignSheet({ pin, campaignId, registered, onOpenCampaign, onC
   const [expanded, setExpanded] = useState(false);
 
   const fullHeight = height - insets.top - 56;
-  const target = expanded ? fullHeight : Math.min(HALF_HEIGHT + insets.bottom, fullHeight);
+  const halfHeight = Math.min(HALF_HEIGHT + insets.bottom, fullHeight);
+  const target = expanded ? fullHeight : halfHeight;
   const sheetHeight = useSharedValue(target);
+  const scrollY = useSharedValue(0);
+  const scroll = useRef<ScrollViewInstance>(null);
   const animated = useAnimatedStyle(() => ({ height: sheetHeight.get() }));
 
   useEffect(() => {
     sheetHeight.set(withSpring(target, SPRING_SHEET));
   }, [target, sheetHeight]);
 
-  const pan = PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 6,
-    onPanResponderMove: (_e, g) => sheetHeight.set(Math.min(Math.max(target - g.dy, 0), fullHeight)),
-    onPanResponderRelease: (_e, g) => {
-      if (g.dy < -DRAG_PX && !expanded) return setExpanded(true);
-      if (g.dy > DRAG_PX && expanded) return setExpanded(false);
-      if (g.dy > DRAG_PX) return onClose();
-      sheetHeight.set(withSpring(target, SPRING_SHEET));
-    },
+  const latest = useRef({ expanded, target, fullHeight, halfHeight, onClose });
+  useEffect(() => {
+    latest.current = { expanded, target, fullHeight, halfHeight, onClose };
+  });
+
+  // Botão de voltar do Android: fecha a folha em vez de sair do mapa.
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      latest.current.onClose();
+      return true;
+    });
+    return () => back.remove();
+  }, []);
+
+  function resize(next: boolean) {
+    // A meio, o conteúdo não desliza: volta ao início para não ficar cortado.
+    if (!next) scroll.current?.scrollTo({ y: 0, animated: false });
+    setExpanded(next);
+  }
+
+  // Criados uma só vez: se a limpeza acabar de carregar a meio de um arrasto, o gesto continua de onde ia.
+  // eslint-disable-next-line react-hooks/refs -- os gestos só leem a ref quando o dedo mexe, nunca ao desenhar
+  const [pans] = useState(() => {
+    const settle = () => sheetHeight.set(withSpring(latest.current.target, SPRING_SHEET));
+    const create = (canStart: (dy: number) => boolean) =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx) && canStart(g.dy),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_e, g) => sheetHeight.set(Math.min(Math.max(latest.current.target - g.dy, 0), latest.current.fullHeight)),
+        onPanResponderRelease: (_e, g) => {
+          const now = latest.current;
+          if (g.dy < -DRAG_PX && !now.expanded) return setExpanded(true);
+          // Largada abaixo de meio fecha, mesmo que estivesse aberta; antes disso, volta a meio.
+          if (g.dy > DRAG_PX && now.target - g.dy < now.halfHeight - DRAG_PX) return now.onClose();
+          if (g.dy > DRAG_PX && now.expanded) {
+            scroll.current?.scrollTo({ y: 0, animated: false });
+            return setExpanded(false);
+          }
+          settle();
+        },
+        onPanResponderTerminate: settle,
+      }).panHandlers;
+    return {
+      header: create(() => true),
+      // Aberta, o conteúdo desliza: só puxa a folha quando está no início e o gesto é para baixo.
+      content: create((dy) => !latest.current.expanded || (dy > 0 && scrollY.get() <= 0)),
+    };
   });
 
   return (
-    <Animated.View entering={ENTER} exiting={EXIT} style={[styles.sheet, animated]} accessibilityViewIsModal>
-      <View {...pan.panHandlers}>
-        <Pressable
-          onPress={() => setExpanded((e) => !e)}
-          accessibilityRole="button"
-          accessibilityLabel={expanded ? 'Ver menos' : 'Ver mais'}
-          style={styles.handleArea}
-        >
+    <Animated.View entering={ENTER} exiting={EXIT} style={[styles.sheet, animated]} accessibilityViewIsModal {...pans.content}>
+      <View {...pans.header}>
+        <Pressable onPress={() => resize(!expanded)} accessibilityRole="button" accessibilityLabel={expanded ? 'Ver menos' : 'Ver mais'} style={styles.handleArea}>
           <View style={styles.handle} />
         </Pressable>
         {campaign ? (
@@ -89,7 +125,16 @@ export function CampaignSheet({ pin, campaignId, registered, onOpenCampaign, onC
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} scrollEnabled={expanded}>
+          <ScrollView
+            ref={scroll}
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.content}
+            scrollEnabled={expanded}
+            bounces={false}
+            overScrollMode="never"
+            scrollEventThrottle={16}
+            onScroll={(e) => scrollY.set(e.nativeEvent.contentOffset.y)}
+          >
             <EnrolledProgress campaign={campaign} />
             {expanded ? (
               <>
@@ -111,12 +156,7 @@ export function CampaignSheet({ pin, campaignId, registered, onOpenCampaign, onC
                   .filter((other) => other.campaignId !== campaignId)
                   .map((other) => (
                     <Card key={other.campaignId} style={{ paddingVertical: spacing.sm }}>
-                      <Row
-                        icon="calendar"
-                        title={other.title}
-                        detail={`Também nesta praia, ${shortDay(other.startDate)}`}
-                        onPress={() => onOpenCampaign(other.campaignId)}
-                      />
+                      <Row icon="calendar" title={other.title} detail={`Também nesta praia, ${shortDay(other.startDate)}`} onPress={() => onOpenCampaign(other.campaignId)} />
                     </Card>
                   ))}
               </>
@@ -130,9 +170,7 @@ export function CampaignSheet({ pin, campaignId, registered, onOpenCampaign, onC
             {manages && !registered ? (
               <>
                 <Button title="Ver a campanha" onPress={() => router.push(`/campaign/${campaign.id}`)} />
-                {expanded ? (
-                  <Button title="Criar limpeza aqui" variant="secondary" onPress={() => router.push({ pathname: '/campaign/new', params: { beach: pin.beachId } })} />
-                ) : null}
+                {expanded ? <Button title="Criar limpeza aqui" variant="secondary" onPress={() => router.push({ pathname: '/campaign/new', params: { beach: pin.beachId } })} /> : null}
               </>
             ) : (
               <EnrollAction key={campaign.id} campaign={campaign} registered={registered} onEnrollFailed={() => void refetch()} />
