@@ -2,17 +2,18 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { keys, useAttention } from '@/api/queries';
+import { keys, useAttention, useDashboard } from '@/api/queries';
 import type { Attention } from '@/api/types';
 import { StripeChart } from '@/components/Awning';
+import { Drawer } from '@/components/Drawer';
 import { Icon, type IconName } from '@/components/Icon';
+import { NumbersDetail } from '@/components/NumbersDetail';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { useTabBarSpace } from '@/components/TabBar';
 import { Text } from '@/components/Text';
 import { Button, Card, EmptyState, ErrorState, isOffline, Loading, OfflineNotice } from '@/components/ui';
-import { useAuth } from '@/context/AuthContext';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
-import { dayMonth, firstName, formatKg, plural } from '@/lib/domain';
+import { dayMonth, formatKg, plural } from '@/lib/domain';
 import { colors, palette, radius, spacing, type } from '@/lib/theme';
 import { formatNumber, wasteStripes } from '@/lib/waste';
 
@@ -21,18 +22,16 @@ const taskCount = (a: Attention) => Number(a.organizerRequests.total > 0) + Numb
 
 // O que precisa do administrador; os totais da Mariva ficam a um toque.
 export default function DashboardScreen() {
-  const { profile } = useAuth();
   const tabBar = useTabBarSpace();
   const [showTotals, setShowTotals] = useState(false);
   const { data, error, isPending, refetch } = useAttention();
   const { refreshing, onRefresh } = usePullToRefresh(refetch);
   useRefreshOnFocus(keys.admin);
-  const hello = `Olá, ${firstName(profile?.name ?? '')}`;
 
   if (!data) {
-    if (isPending) return <Screen title="Resumo" eyebrow={hello} leading="none"><Loading /></Screen>;
+    if (isPending) return <Screen title="Resumo" leading="none"><Loading /></Screen>;
     return (
-      <Screen title="Resumo" eyebrow={hello} leading="none" bottomSpace={tabBar}>
+      <Screen title="Resumo" leading="none" bottomSpace={tabBar}>
         {isOffline(error) ? (
           <EmptyState mood="sad" title="Não conseguimos ver o que há para tratar" message="Precisas de internet para aprovar pedidos." action={{ title: 'Tentar outra vez', onPress: () => void refetch() }} />
         ) : (
@@ -51,8 +50,6 @@ export default function DashboardScreen() {
   return (
     <Screen
       title="Resumo"
-      subtitle={count > 0 ? things(count) : 'Está tudo tratado'}
-      eyebrow={hello}
       leading="none"
       bottomSpace={tabBar}
       contentStyle={{ gap: spacing.md }}
@@ -107,7 +104,7 @@ function Task({ color, icon, title, text, button, onPress }: TaskProps) {
         </View>
         <Icon name={icon} />
       </View>
-      <Button title={button} onPress={onPress} style={{ alignSelf: 'flex-start', minWidth: 144 }} />
+      <Button title={button} onPress={onPress} />
     </Card>
   );
 }
@@ -118,6 +115,7 @@ function Totals({ totals, tasks, onTasks }: { totals: Attention['totals']; tasks
   const insets = useSafeAreaInsets();
   const tabBar = useTabBarSpace();
   const stripes = wasteStripes(totals.wasteByType);
+  const [showDetail, setShowDetail] = useState(false);
   return (
     <View style={{ flex: 1, paddingTop: insets.top + spacing.sm, backgroundColor: colors.background }}>
       <ScreenHeader title="Números da Mariva" leading="none" />
@@ -131,11 +129,21 @@ function Totals({ totals, tasks, onTasks }: { totals: Attention['totals']; tasks
             <Figure value={totals.beachCount} label="praias" />
           </Card>
           <Button title={tasks > 0 ? things(tasks) : 'Voltar ao resumo'} onPress={onTasks} />
-          <Button title="Ver tudo ao pormenor" variant="ghost" onPress={() => router.push('/numbers')} />
+          <Button title="Ver mais informações" variant="ghost" onPress={() => setShowDetail(true)} />
         </View>
       </ScrollView>
+      <Drawer title="Mais informações" open={showDetail} onClose={() => setShowDetail(false)}>
+        {(close) => <Detail onOpenCampaign={(id) => close(() => router.push(`/campaign/${id}`))} />}
+      </Drawer>
     </View>
   );
+}
+
+// Só pede os números quando o painel abre.
+function Detail({ onOpenCampaign }: { onOpenCampaign: (id: string) => void }) {
+  const { data, error, isPending, refetch } = useDashboard();
+  if (data) return <NumbersDetail data={data} onOpenCampaign={onOpenCampaign} />;
+  return isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />;
 }
 
 function Figure({ value, label }: { value: number; label: string }) {

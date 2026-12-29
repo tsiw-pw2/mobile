@@ -298,6 +298,7 @@ export function useDeleteCampaign() {
           predicate: (query) => !(query.queryKey[1] === 'detail' && query.queryKey[2] === id),
         }),
         client.invalidateQueries({ queryKey: keys.dashboard }),
+        client.invalidateQueries({ queryKey: keys.admin }),
       ]),
   });
 }
