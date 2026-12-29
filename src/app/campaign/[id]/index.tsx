@@ -37,6 +37,7 @@ export default function CampaignScreen() {
   const registration = campaign.viewerRegistration;
   const registered = registration != null && registration.status !== 2;
   const over = campaignHasEnded(campaign);
+  const cancelled = campaign.editStatus === 'cancelada';
   const kg = Number(campaign.metrics.totalImpactWeightKg);
   const [beach] = campaign.beaches;
 
@@ -54,7 +55,7 @@ export default function CampaignScreen() {
       <Card>
         <CampaignRows campaign={shown} withKit />
       </Card>
-      {beach && !over ? <Button title="Como chegar" icon="navigation" variant="secondary" onPress={() => void openDirections(beach)} /> : null}
+      {beach && !over && !cancelled ? <Button title="Como chegar" icon="navigation" variant="secondary" onPress={() => void openDirections(beach)} /> : null}
 
       {campaign.permissions.manage ? <ManagerActions campaign={campaign} over={over} /> : null}
 
@@ -63,6 +64,10 @@ export default function CampaignScreen() {
       ) : over ? null : (
         <EnrollAction campaign={shown} registered={false} failedAfterSignUp={failed === '1'} onEnrollFailed={() => void refetch()} />
       )}
+
+      {campaign.permissions.recordWaste && !campaign.permissions.manage ? (
+        <Button title="Registar resíduos" icon="package" variant="secondary" onPress={() => router.push(`/campaign/${id}/collect`)} />
+      ) : null}
 
       {campaign.description && campaign.description !== campaign.meetingLocation ? (
         <View>
@@ -121,14 +126,15 @@ function MyRegistration({ campaign, registrationId, over }: { campaign: Campaign
 function ManagerActions({ campaign, over }: { campaign: CampaignDetails; over: boolean }) {
   const { id, metrics } = campaign;
   const started = campaignHasStarted(campaign);
+  const cancelled = campaign.editStatus === 'cancelada';
   return (
     <Card style={{ paddingVertical: spacing.sm }}>
-      {over ? (
+      {cancelled ? null : over ? (
         <Row icon="chart-column" color={palette.green} title="Resumo" detail="Resultado, presenças e horas" onPress={() => router.push(`/campaign/${id}/summary`)} />
       ) : (
         <Row icon="qr-code" color={palette.sky} title="Painel do dia" detail="Receber as pessoas e pesar" onPress={() => router.push(`/campaign/${id}/day`)} />
       )}
-      {started && over ? <Row icon="package" color={palette.sun} title="Registar resíduos" onPress={() => router.push(`/campaign/${id}/collect`)} /> : null}
+      {started && over && !cancelled ? <Row icon="package" color={palette.sun} title="Registar resíduos" onPress={() => router.push(`/campaign/${id}/collect`)} /> : null}
       <Row
         icon="users"
         color={palette.coral}
@@ -179,12 +185,17 @@ function ManageCampaign({ campaign }: { campaign: CampaignDetails }) {
 
   return (
     <View>
-      <SectionTitle>Estado</SectionTitle>
-      <View style={styles.chips}>
-        {CAMPAIGN_STATUSES.map((s) => (
-          <Chip key={s.key} label={s.label} selected={campaign.editStatus === s.key} onPress={() => changeStatus(s.key)} />
-        ))}
-      </View>
+      {/* Depois de concluída, a limpeza já não muda de estado. */}
+      {campaign.editStatus === 'concluida' ? null : (
+        <>
+          <SectionTitle>Estado</SectionTitle>
+          <View style={styles.chips}>
+            {CAMPAIGN_STATUSES.map((s) => (
+              <Chip key={s.key} label={s.label} selected={campaign.editStatus === s.key} onPress={() => changeStatus(s.key)} />
+            ))}
+          </View>
+        </>
+      )}
       {campaign.permissions.remove ? <Button title="Eliminar limpeza" variant="danger" onPress={() => void deleteCampaign()} style={{ marginTop: spacing.xl }} /> : null}
     </View>
   );

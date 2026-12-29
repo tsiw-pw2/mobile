@@ -236,7 +236,7 @@ function MoreOptions({ beaches }: { beaches: Beach[] }) {
           <Chip key={s.key} label={s.label} selected={status.value === s.key} onPress={() => status.onChange(s.key)} />
         ))}
       </View>
-      <Text style={[type.small, { color: colors.textSoft }]}>Uma limpeza planeada só aparece no mapa quando abrires as inscrições.</Text>
+      <Text style={[type.small, { color: colors.textSoft }]}>Uma limpeza planeada já aceita inscrições, mas só aparece no mapa quando a abrires.</Text>
     </>
   );
 }

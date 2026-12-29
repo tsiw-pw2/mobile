@@ -6,7 +6,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { ManagedCampaign } from '@/components/ManagedCampaign';
 import { Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
-import { Button, Card, Notice, OfflineNotice } from '@/components/ui';
+import { Button, Card, EmptyState, Notice, OfflineNotice } from '@/components/ui';
 import { useFinishCampaign } from '@/hooks/useFinishCampaign';
 import { usePendingWeights } from '@/hooks/usePendingWeights';
 import { campaignHasStarted, formatKg, hoursLabel, shortBeach, shortDay, todayIso } from '@/lib/domain';
@@ -26,8 +26,17 @@ function Panel({ campaign }: { campaign: CampaignDetails }) {
   const today = todayIso();
   const isToday = campaign.startDate <= today && campaign.endDate >= today;
   const started = campaignHasStarted(campaign);
-  const open = !['concluida', 'cancelada'].includes(campaign.editStatus);
+  const open = campaign.editStatus !== 'concluida';
   const id = campaign.id;
+
+  // Pode ser cancelada noutro telemóvel com esta página aberta.
+  if (campaign.editStatus === 'cancelada') {
+    return (
+      <Screen title="Painel do dia">
+        <EmptyState title="Limpeza cancelada" message="Já não há nada para fazer neste dia." />
+      </Screen>
+    );
+  }
 
   return (
     <Screen

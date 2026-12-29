@@ -6,7 +6,7 @@ import type { CampaignDetails, WasteItem } from '@/api/types';
 import { FormError } from '@/components/form';
 import { Icon } from '@/components/Icon';
 import { ManagedCampaign } from '@/components/ManagedCampaign';
-import { Screen } from '@/components/Screen';
+import { goBack, Screen } from '@/components/Screen';
 import { Text, TextInput } from '@/components/Text';
 import { Badge, Button, Card, Chip, EmptyState, ErrorState, Field, FieldLabel, Loading } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -30,7 +30,17 @@ function groupByCategory(items: WasteItem[]): Category[] {
 }
 
 export default function CollectScreen() {
-  return <ManagedCampaign title="Registar resíduos" live>{(campaign) => <Collect campaign={campaign} />}</ManagedCampaign>;
+  // Quem tem a inscrição confirmada também regista. É a mesma condição de ver as recolhas.
+  return (
+    <ManagedCampaign
+      title="Registar resíduos"
+      live
+      allow={(campaign) => campaign.permissions.collections}
+      denied={{ title: 'Ainda não podes registar', message: 'Só quem organiza ou tem a inscrição confirmada pode registar resíduos.' }}
+    >
+      {(campaign) => <Collect campaign={campaign} />}
+    </ManagedCampaign>
+  );
 }
 
 function Collect({ campaign }: { campaign: CampaignDetails }) {
@@ -40,10 +50,27 @@ function Collect({ campaign }: { campaign: CampaignDetails }) {
   const [weighing, setWeighing] = useState<string | null>(null);
 
   if (!data) return <Screen title="Registar resíduos">{isPending ? <Loading /> : <ErrorState error={error} onRetry={() => void refetch()} />}</Screen>;
+  if (campaign.editStatus === 'cancelada') {
+    return (
+      <Screen title="Registar resíduos">
+        <EmptyState title="Limpeza cancelada" message="Numa limpeza cancelada não se registam resíduos." />
+      </Screen>
+    );
+  }
   if (!campaignHasStarted(campaign)) {
     return (
       <Screen title="Registar resíduos">
         <EmptyState title="Ainda não começou" message="Só podes registar pesos depois da hora de início." />
+      </Screen>
+    );
+  }
+
+  const closed = campaign.editStatus === 'concluida';
+  const { manage } = campaign.permissions;
+  if (closed && !manage) {
+    return (
+      <Screen title="Registar resíduos">
+        <EmptyState title="Limpeza terminada" message="Já não se registam pesos. Se faltar algum, fala com quem organiza." />
       </Screen>
     );
   }
@@ -61,7 +88,6 @@ function Collect({ campaign }: { campaign: CampaignDetails }) {
     return <Weigh campaign={campaign} categories={categories} weights={weights} total={total} selected={weighing} onSelect={setWeighing} onDone={() => setWeighing(null)} />;
   }
 
-  const closed = ['concluida', 'cancelada'].includes(campaign.editStatus);
   return (
     <Screen
       title="Registar resíduos"
@@ -77,7 +103,8 @@ function Collect({ campaign }: { campaign: CampaignDetails }) {
             <Text style={type.label}>Total</Text>
             <Text style={type.subheading}>{formatKg(total)}</Text>
           </View>
-          {closed ? <Button title="Ver o resumo" onPress={() => router.replace(`/campaign/${campaign.id}/summary`)} /> : <Button title="Terminar" onPress={() => void finish.ask()} loading={finish.busy} />}
+          {/* Dar a limpeza por terminada é só para quem a gere. */}
+          {!manage ? <Button title="Voltar à limpeza" onPress={goBack} /> : closed && !finish.busy && !finish.done ? <Button title="Ver o resumo" onPress={() => router.replace(`/campaign/${campaign.id}/summary`)} /> : <Button title="Terminar" onPress={() => void finish.ask()} loading={finish.busy} done={finish.done} />}
         </>
       }
     >

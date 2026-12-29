@@ -120,6 +120,7 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
         </Stack.Protected>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="campaign/[id]/index" />
+          <Stack.Screen name="campaign/[id]/collect" />
           <Stack.Screen name="campaign/[id]/result" />
           <Stack.Screen name="campaign/[id]/postcard" />
           <Stack.Screen name="campaign/[id]/story" />
@@ -145,7 +146,6 @@ function Navigator({ signedIn }: { signedIn: boolean }) {
             <Stack.Screen name="campaign/[id]/day" />
             <Stack.Screen name="campaign/[id]/checkin" />
             <Stack.Screen name="campaign/[id]/people" />
-            <Stack.Screen name="campaign/[id]/collect" />
             <Stack.Screen name="campaign/[id]/summary" />
           </Stack.Protected>
           <Stack.Protected guard={roleOf(profile) === 'admin'}>

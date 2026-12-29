@@ -88,11 +88,12 @@ export type ViewerRegistration = {
 
 // O que o utilizador atual pode ver e fazer na campanha, segundo os `links` da API.
 export type CampaignPermissions = {
-  manage: boolean; // editar, registar recolhas, moderar comentários e validar presenças
+  manage: boolean; // editar, moderar comentários e validar presenças
   remove: boolean;
   registrations: boolean;
   comments: boolean;
   collections: boolean;
+  recordWaste: boolean; // registar pesos agora: quem gere, ou quem tem a inscrição confirmada
 };
 
 export type CampaignDetails = {

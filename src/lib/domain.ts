@@ -20,7 +20,7 @@ export function statusInfo(key: CampaignStatusKey | string | undefined | null) {
 }
 
 // A API só aceita auto-inscrição quando a campanha está aberta a inscrições.
-export const ENROLLABLE_STATUSES = new Set<CampaignStatusKey>(['aberta_inscricoes']);
+export const ENROLLABLE_STATUSES = new Set<CampaignStatusKey>(['planeada', 'aberta_inscricoes']);
 
 // --- Inscrições ---
 

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useCampaign, useCampaigns } from '@/api/queries';
@@ -27,7 +27,7 @@ const signature = (c: CampaignDetails) => [c.startDate, c.meetingTime?.slice(0, 
 function changeOf(before: string, c: CampaignDetails): { title: string; text: string } {
   const [day, time] = before.split('|');
   if (day !== c.startDate) return { title: 'O dia mudou', text: `Agora é ${shortDay(c.startDate)}` };
-  if (time !== (c.meetingTime?.slice(0, 5) ?? '')) return { title: 'A hora mudou', text: `Agora é às ${c.meetingTime?.slice(0, 5)}` };
+  if (time !== (c.meetingTime?.slice(0, 5) ?? '')) return { title: 'A hora mudou', text: c.meetingTime ? `Agora é às ${c.meetingTime.slice(0, 5)}` : 'A hora está por definir' };
   return { title: 'O local mudou', text: `Agora é em ${c.meetingLocation}` };
 }
 
@@ -120,7 +120,7 @@ function VolunteerCard({ pins, onSelectBeach, userId, name }: Props & { userId: 
     return (
       <BigCard
         color={palette.sun}
-        title={`É amanhã às ${tomorrow.meetingTime?.slice(0, 5) ?? '09:00'}`}
+        title={tomorrow.meetingTime ? `É amanhã às ${tomorrow.meetingTime.slice(0, 5)}` : 'É amanhã'}
         text={`${shortBeach(beachOf(tomorrow))}, ${tomorrow.meetingLocation}`}
         beach={beachOf(tomorrow)}
       >
@@ -154,15 +154,17 @@ function VolunteerCard({ pins, onSelectBeach, userId, name }: Props & { userId: 
 // Hoje: o QR até a presença ser confirmada; depois, os quilos a subir.
 function TodayCard({ campaignId, name, userName }: { campaignId: string; name: string; userName: string }) {
   const { data: campaign } = useCampaign(campaignId, { refetchInterval: () => DAY_POLL_MS });
+  const navigation = useNavigation();
   const [collapsed, setCollapsed] = useState(false);
   const attended = campaign?.viewerRegistration?.attendance === true;
   const wasAttended = useRef<boolean | null>(null);
 
   useEffect(() => {
     if (!campaign) return;
-    if (wasAttended.current === false && attended) showQr(campaign.id);
+    // Com o bilhete já aberto por cima, é ele que mostra a confirmação.
+    if (wasAttended.current === false && attended && navigation.isFocused()) showQr(campaign.id);
     wasAttended.current = attended;
-  }, [campaign, attended]);
+  }, [campaign, attended, navigation]);
 
   if (!campaign?.viewerRegistration) return null;
   const kg = Number(campaign.metrics.totalImpactWeightKg);
@@ -211,7 +213,7 @@ function OrganizerCard() {
   const { data } = useCampaigns({ scope: 'organizing', to: todayIso() });
   const today = todayIso();
   const campaign = data?.items.find(
-    (c) => toIsoDay(c.startDate) <= today && toIsoDay(c.endDate) >= today && !['cancelada', 'concluida', 'planeada'].includes(c.statusKey ?? ''),
+    (c) => toIsoDay(c.startDate) <= today && toIsoDay(c.endDate) >= today && !['cancelada', 'concluida'].includes(c.statusKey ?? ''),
   );
   if (!campaign) return null;
   const [beach] = campaign.beach.split(', ');

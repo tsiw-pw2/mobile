@@ -13,19 +13,24 @@ type Props = {
   children: (campaign: CampaignDetails) => ReactNode;
   // No dia da limpeza, com várias pessoas a registar ao mesmo tempo.
   live?: boolean;
+  // Quem pode abrir, além de quem gere, e o que se diz a quem não pode.
+  allow?: (campaign: CampaignDetails) => boolean;
+  denied?: { title: string; message: string };
 };
 
-// Carrega a campanha da rota e só mostra o ecrã a quem a pode gerir. A API volta a confirmar em cada pedido.
-export function ManagedCampaign({ title, children, live }: Props) {
+const NOT_MANAGER = { title: 'Não organizas esta limpeza', message: 'Só quem a organiza ou administra pode ver esta página.' };
+
+// Carrega a campanha da rota e só mostra o ecrã a quem o pode abrir. A API volta a confirmar em cada pedido.
+export function ManagedCampaign({ title, children, live, allow, denied = NOT_MANAGER }: Props) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: campaign, error, isPending, refetch } = useCampaign(id, live ? { refetchInterval: () => POLL_MS } : {});
-  if (campaign?.permissions.manage) return children(campaign);
+  if (campaign && (campaign.permissions.manage || allow?.(campaign))) return children(campaign);
   return (
     <Screen title={title}>
       {isPending ? (
         <Loading />
       ) : campaign ? (
-        <EmptyState title="Não organizas esta limpeza" message="Só quem a organiza ou administra pode ver esta página." />
+        <EmptyState {...denied} />
       ) : (
         <ErrorState error={error} onRetry={() => void refetch()} />
       )}

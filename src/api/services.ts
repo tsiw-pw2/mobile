@@ -243,6 +243,7 @@ export async function getCampaign(id: string): Promise<CampaignDetails> {
       registrations: 'registrations' in links,
       comments: 'comments' in links,
       collections: 'wasteCollections' in links,
+      recordWaste: 'recordWaste' in links,
     },
   };
 }
