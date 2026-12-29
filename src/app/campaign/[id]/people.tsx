@@ -6,6 +6,7 @@ import { PersonRow } from '@/components/PersonRow';
 import { Screen } from '@/components/Screen';
 import { EmptyState, ErrorState, Loading, OfflineNotice } from '@/components/ui';
 import { usePullToRefresh } from '@/hooks/useRefresh';
+import { plural } from '@/lib/domain';
 import { spacing } from '@/lib/theme';
 
 export default function PeopleScreen() {
@@ -17,7 +18,7 @@ function People({ campaign }: { campaign: CampaignDetails }) {
   const { refreshing, onRefresh } = usePullToRefresh(list.refetch);
   const { attendedCount, registrationsCount } = campaign.metrics;
   return (
-    <Screen title="Pessoas" subtitle={`${registrationsCount} inscritos, ${attendedCount} presentes`} fixed>
+    <Screen title="Pessoas" subtitle={`${plural(registrationsCount, 'inscrito', 'inscritos')}, ${plural(attendedCount, 'presente', 'presentes')}`} fixed>
       {!list.data ? (
         list.isPending ? <Loading /> : <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : (

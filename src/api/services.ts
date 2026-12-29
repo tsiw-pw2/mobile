@@ -323,10 +323,13 @@ export async function enroll(campaignId: string): Promise<Registration> {
   return parse(registrationSchema, unwrap(await api(`/campaigns/${campaignId}/registrations`, { method: 'POST' })));
 }
 
+// Pessoas, recolhas e comentários de uma limpeza, por página.
+const PAGE_SIZE = 20;
+
 export async function listRegistrations(campaignId: string, page = 1) {
   return parseList(
     registrationSchema,
-    await api(`/campaigns/${campaignId}/registrations${query({ page, pageSize: 50 })}`),
+    await api(`/campaigns/${campaignId}/registrations${query({ page, pageSize: PAGE_SIZE })}`),
   );
 }
 
@@ -344,7 +347,7 @@ export async function patchRegistration(
 // --- Comentários ---
 
 export async function listComments(campaignId: string, page = 1) {
-  return parseList(commentSchema, await api(`/campaigns/${campaignId}/comments${query({ page, pageSize: 50 })}`));
+  return parseList(commentSchema, await api(`/campaigns/${campaignId}/comments${query({ page, pageSize: PAGE_SIZE })}`));
 }
 
 export async function postComment(campaignId: string, body: string): Promise<void> {
@@ -360,7 +363,7 @@ export async function setCommentVisibility(campaignId: string, commentId: string
 export async function listWasteCollections(campaignId: string, page = 1) {
   return parseList(
     wasteCollectionSchema,
-    await api(`/campaigns/${campaignId}/waste-collections${query({ page, pageSize: 50 })}`),
+    await api(`/campaigns/${campaignId}/waste-collections${query({ page, pageSize: PAGE_SIZE })}`),
   );
 }
 

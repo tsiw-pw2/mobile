@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FormScroll } from '@/components/form';
 import { Text } from '@/components/Text';
 import { IconButton, StepProgress } from '@/components/ui';
+import { EndReachedContext, useEndReachedSource } from '@/hooks/useEndReached';
 import { colors, spacing, type } from '@/lib/theme';
 
 export function goBack() {
@@ -75,35 +76,38 @@ const KEYBOARD_GAP = spacing.md;
 export function Screen({ children, footer, form, fixed, background = colors.background, bottomSpace, refreshControl, contentStyle, ...header }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
+  const { subscribe, onScroll } = useEndReachedSource();
   const bottom = bottomSpace ?? Math.max(insets.bottom, spacing.lg);
   const content = [styles.content, { paddingBottom: footer ? spacing.lg : bottom + spacing.lg }, contentStyle];
   // Com o teclado aberto, o rodapé perde a margem de baixo e fica logo acima dele.
   const lowered = bottom - KEYBOARD_GAP;
   return (
-    <View style={[styles.page, { paddingTop: insets.top + spacing.sm, backgroundColor: background }]}>
-      <ScreenHeader {...header} />
-      {fixed ? (
-        <View style={{ flex: 1 }}>{children}</View>
-      ) : form || footer ? (
-        <FormScroll contentContainerStyle={content} refreshControl={refreshControl} footerHeight={footer ? footerHeight - lowered : 0}>
-          {children}
-        </FormScroll>
-      ) : (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={content} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
-          {children}
-        </ScrollView>
-      )}
-      {footer ? (
-        // Acompanha o teclado, imagem a imagem, para o botão principal estar sempre à mão.
-        <KeyboardStickyView
-          offset={{ opened: lowered }}
-          onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-          style={[styles.footer, { paddingBottom: bottom, backgroundColor: background }]}
-        >
-          {footer}
-        </KeyboardStickyView>
-      ) : null}
-    </View>
+    <EndReachedContext.Provider value={subscribe}>
+      <View style={[styles.page, { paddingTop: insets.top + spacing.sm, backgroundColor: background }]}>
+        <ScreenHeader {...header} />
+        {fixed ? (
+          <View style={{ flex: 1 }}>{children}</View>
+        ) : form || footer ? (
+          <FormScroll contentContainerStyle={content} refreshControl={refreshControl} onScroll={onScroll} footerHeight={footer ? footerHeight - lowered : 0}>
+            {children}
+          </FormScroll>
+        ) : (
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={content} keyboardShouldPersistTaps="handled" refreshControl={refreshControl} onScroll={onScroll} scrollEventThrottle={16}>
+            {children}
+          </ScrollView>
+        )}
+        {footer ? (
+          // Acompanha o teclado, imagem a imagem, para o botão principal estar sempre à mão.
+          <KeyboardStickyView
+            offset={{ opened: lowered }}
+            onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+            style={[styles.footer, { paddingBottom: bottom, backgroundColor: background }]}
+          >
+            {footer}
+          </KeyboardStickyView>
+        ) : null}
+      </View>
+    </EndReachedContext.Provider>
   );
 }
 

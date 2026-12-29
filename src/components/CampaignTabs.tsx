@@ -1,5 +1,5 @@
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useComments, useDeleteWasteCollection, usePostComment, useSetCommentVisibility, useWasteCollections } from '@/api/queries';
 import type { CampaignDetails, Comment, WasteCollection } from '@/api/types';
@@ -11,8 +11,9 @@ import { Text, TextInput } from '@/components/Text';
 import { useTray } from '@/components/Tray';
 import { Avatar, Button, Card, IconButton } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useEndReached } from '@/hooks/useEndReached';
 import { usePendingWeights } from '@/hooks/usePendingWeights';
-import { errorMessage, formatDateTime, formatKg, placeLabel } from '@/lib/domain';
+import { campaignHasStarted, errorMessage, formatDateTime, formatKg, placeLabel } from '@/lib/domain';
 import { colors, spacing, type } from '@/lib/theme';
 
 export type CampaignTab = 'comments' | 'collections' | 'beaches';
@@ -33,7 +34,7 @@ export function CampaignTabs({ campaign, initial }: { campaign: CampaignDetails;
     <View style={{ marginTop: spacing.xl }}>
       <SegmentedTabs tabs={tabs} selected={tab} onSelect={setChosen} />
       {tab === 'comments' ? <CommentsTab campaign={campaign} isManager={permissions.manage} /> : null}
-      {tab === 'collections' ? <CollectionsTab campaignId={campaign.id} canDelete={permissions.manage} /> : null}
+      {tab === 'collections' ? <CollectionsTab campaignId={campaign.id} canDelete={permissions.manage} started={campaignHasStarted(campaign)} /> : null}
       {tab === 'beaches' ? <BeachesTab campaign={campaign} /> : null}
     </View>
   );
@@ -57,19 +58,18 @@ function ListState<T>({ list, emptyText }: { list: ListQuery<T>; emptyText: stri
   return null;
 }
 
-// Estes separadores vivem dentro do scroll da campanha, por isso a página seguinte pede-se com um botão.
+// Estes separadores vivem dentro do scroll da campanha: a página seguinte pede-se quando ele chega perto do fim.
 function LoadMore<T>({ list }: { list: ListQuery<T> }) {
-  if (!list.hasNextPage) return null;
-  return (
-    <Button
-      title="Ver mais"
-      small
-      variant="secondary"
-      loading={list.isFetchingNextPage}
-      onPress={() => void list.fetchNextPage()}
-      style={{ alignSelf: 'center' }}
-    />
-  );
+  const { hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = list;
+  const loadNext = useCallback(() => {
+    // Depois de uma falha, só volta a tentar com o botão.
+    if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+  useEndReached(loadNext);
+
+  if (isFetchingNextPage) return <ActivityIndicator color={colors.text} accessibilityLabel="A carregar mais" />;
+  if (!isFetchNextPageError) return null;
+  return <Button title="Tentar outra vez" small variant="secondary" onPress={() => void fetchNextPage()} style={{ alignSelf: 'center' }} />;
 }
 
 // --- Praias ---
@@ -93,7 +93,7 @@ function BeachesTab({ campaign }: { campaign: CampaignDetails }) {
 
 // --- Recolhas ---
 
-function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDelete: boolean }) {
+function CollectionsTab({ campaignId, canDelete, started }: { campaignId: string; canDelete: boolean; started: boolean }) {
   const tray = useTray();
   const list = useWasteCollections(campaignId);
   const pending = usePendingWeights(campaignId).items;
@@ -142,7 +142,7 @@ function CollectionsTab({ campaignId, canDelete }: { campaignId: string; canDele
           );
         })}
       <LoadMore list={list} />
-      <CampaignPhotos campaignId={campaignId} canManage={canDelete} />
+      <CampaignPhotos campaignId={campaignId} canManage={canDelete && started} />
     </View>
   );
 }

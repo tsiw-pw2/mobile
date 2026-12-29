@@ -13,7 +13,7 @@ import { Badge, Button, Card, Chip, ErrorState, Loading, OfflineNotice, Row, Sec
 import { WasteBars } from '@/components/WasteBars';
 import { useAuth } from '@/context/AuthContext';
 import { usePullToRefresh, useRefreshOnFocus } from '@/hooks/useRefresh';
-import { CAMPAIGN_STATUSES, campaignHasEnded, campaignHasStarted, formatKg, statusInfo } from '@/lib/domain';
+import { CAMPAIGN_STATUSES, campaignHasEnded, campaignHasStarted, formatKg, plural, statusInfo } from '@/lib/domain';
 import { openDirections } from '@/lib/share';
 import { colors, palette, spacing, type } from '@/lib/theme';
 
@@ -84,7 +84,7 @@ export default function CampaignScreen() {
 
       {kg > 0 ? (
         <View>
-          <SectionTitle right={<Text style={type.label}>{formatKg(kg)}</Text>}>Recolhido</SectionTitle>
+          <SectionTitle right={<Text style={type.label}>{`${plural(campaign.metrics.wasteCollectionsCount, 'recolha', 'recolhas')}, ${formatKg(kg)}`}</Text>}>Recolhido</SectionTitle>
           <WasteBars rows={campaign.metrics.wasteByType} />
         </View>
       ) : null}

@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useRegistrations } from '@/api/queries';
 import type { CampaignDetails } from '@/api/types';
@@ -16,7 +17,13 @@ export default function CheckinScreen() {
 }
 
 function Checkin({ campaign }: { campaign: CampaignDetails }) {
-  const people = useRegistrations(campaign.id).data?.items.filter((r) => r.status !== CANCELLED) ?? [];
+  const { data, hasNextPage, isFetching, isError, fetchNextPage } = useRegistrations(campaign.id);
+  const people = data?.items.filter((r) => r.status !== CANCELLED) ?? [];
+  const missing = people.filter((r) => r.attendance !== true).length;
+  // As pessoas vêm aos poucos: pede mais até ter quem falta marcar.
+  useEffect(() => {
+    if (missing < PREVIEW && hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [missing, hasNextPage, isFetching, isError, fetchNextPage]);
   // Primeiro quem falta marcar.
   const preview = [...people].sort((a, b) => Number(a.attendance === true) - Number(b.attendance === true)).slice(0, PREVIEW);
   const { attendedCount, registrationsCount } = campaign.metrics;

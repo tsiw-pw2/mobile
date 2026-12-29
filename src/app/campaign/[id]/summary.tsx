@@ -50,7 +50,7 @@ function Summary({ campaign }: { campaign: CampaignDetails }) {
         {kg > 0 ? <StripeChart stripes={wasteStripes(metrics.wasteByType)} height={260} style={{ marginHorizontal: spacing.lg, marginBottom: spacing.lg }} /> : null}
       </Card>
       <Card style={{ borderRadius: radius.card, paddingVertical: spacing.sm }}>
-        <Row icon="users" color={palette.sky} title={`${people} de ${metrics.registrationsCount} inscritos apareceram`} detail="Ver a lista de presenças" onPress={() => router.push(`/campaign/${campaign.id}/people`)} />
+        <Row icon="users" color={palette.sky} title={`${people} de ${plural(metrics.registrationsCount, 'inscrito', 'inscritos')} ${people === 1 ? 'apareceu' : 'apareceram'}`} detail="Ver a lista de presenças" onPress={() => router.push(`/campaign/${campaign.id}/people`)} />
         <Row icon="clock" color={palette.sun} title={`${formatNumber(people * each)} horas de voluntariado`} detail={`${plural(people, 'pessoa', 'pessoas')}, ${formatNumber(each)} ${each === 1 ? 'hora' : 'horas'} cada`} />
       </Card>
       <Button title="Ver a campanha" variant="secondary" onPress={() => router.navigate(`/campaign/${campaign.id}`)} />
