@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
 import { queryClient } from '@/api/queryClient';
@@ -65,6 +65,9 @@ function TwistToPresence({ enabled }: { enabled: boolean }) {
   return null;
 }
 
+// No browser, retirar o login recua no histórico, e esse recuo chega cerca de 100 ms depois: antes disso, fechava o ecrã aberto.
+const HISTORY_SETTLE_MS = Platform.OS === 'web' ? 300 : 0;
+
 // Depois de iniciar sessão, abrir o ecrã que o visitante queria (ex.: a campanha onde se ia inscrever).
 // Só navegamos depois de o Stack.Protected ter retirado o login/registo; antes disso, o redirecionamento
 // automático do guard sobrepunha-se ao push e a app ficava na página inicial.
@@ -73,8 +76,11 @@ function AfterLoginRedirect({ signedIn }: { signedIn: boolean }) {
   const onAuthPage = pathname === '/login' || pathname === '/register' || pathname === '/recover';
   useEffect(() => {
     if (!signedIn || onAuthPage) return;
-    const target = consumePendingRedirect();
-    if (target) router.push(target);
+    const timer = setTimeout(() => {
+      const target = consumePendingRedirect();
+      if (target) router.push(target);
+    }, HISTORY_SETTLE_MS);
+    return () => clearTimeout(timer);
   }, [signedIn, onAuthPage]);
   return null;
 }

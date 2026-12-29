@@ -6,6 +6,7 @@ import { FormError, FormField } from '@/components/form';
 import { Screen } from '@/components/Screen';
 import { Button } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { switchToRegister } from '@/lib/authRedirect';
 import { loginForm, showServerError } from '@/lib/forms';
 
 export default function LoginScreen() {
@@ -43,7 +44,7 @@ export default function LoginScreen() {
       <FormField control={control} name="password" label="Palavra-passe" secureTextEntry autoComplete="password" returnKeyType="go" onSubmitEditing={() => void submit()} autoFocus={!!email} />
       <FormError>{formState.errors.root?.message}</FormError>
       <Button title="Esqueci-me da palavra-passe" variant="ghost" onPress={() => router.push({ pathname: '/recover', params: { email: getValues('email').trim() } })} />
-      <Button title="Criar conta" variant="ghost" onPress={() => router.replace('/register')} />
+      <Button title="Criar conta" variant="ghost" onPress={switchToRegister} />
     </Screen>
   );
 }

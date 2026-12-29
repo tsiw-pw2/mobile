@@ -7,7 +7,7 @@ import { Text } from '@/components/Text';
 import { useTray } from '@/components/Tray';
 import { Avatar, AwningCard, Card, Notice, OfflineNotice, Row } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { canManage, formatKg, roleLabel, roleOf } from '@/lib/domain';
+import { canManage, formatKg, fullDate, roleLabel, roleOf } from '@/lib/domain';
 import { palette, spacing, type } from '@/lib/theme';
 
 export default function ProfileScreen() {
@@ -45,7 +45,7 @@ export default function ProfileScreen() {
                 {profile.name}
               </Text>
               <Text style={type.body}>
-                {manages ? roleLabel(roleOf(profile)) : profile.createdAt ? `Na Mariva desde ${profile.createdAt.slice(0, 4)}` : profile.email}
+                {!manages && profile.createdAt ? `Voluntário desde ${profile.createdAt.slice(0, 4)}` : roleLabel(roleOf(profile))}
               </Text>
             </View>
           </View>
@@ -62,6 +62,12 @@ export default function ProfileScreen() {
           Precisas dela para te inscreveres em limpezas.
         </Notice>
       ) : null}
+
+      <Card style={styles.menu}>
+        <Row icon="mail" title={profile.email} detail="Email" />
+        <Row icon="phone" title={profile.phone || 'Por preencher'} detail="Telefone" />
+        <Row icon="calendar" title={profile.birthDate ? fullDate(profile.birthDate) : 'Por preencher'} detail="Data de nascimento" />
+      </Card>
 
       <Card style={styles.menu}>
         <Row icon="pencil" color={palette.sky} title="Editar perfil" detail="Nome, fotografia e telefone" onPress={() => router.push('/profile/edit')} />

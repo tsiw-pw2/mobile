@@ -13,7 +13,7 @@ import { goBack, Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { Button, FieldLabel, fieldStyles, inputBackground } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
-import { consumePendingRedirect, openLogin } from '@/lib/authRedirect';
+import { consumePendingRedirect, switchToLogin } from '@/lib/authRedirect';
 import { ageFromBirthDate, DEFAULT_BIRTH_DATE, fullDate, MIN_AGE } from '@/lib/domain';
 import { registerForm, showServerError, type RegisterValues } from '@/lib/forms';
 import { colors, spacing, type } from '@/lib/theme';
@@ -34,9 +34,9 @@ export default function RegisterScreen() {
   const enroll = useEnroll();
   const createAccount = useMutation({ mutationFn: (v: RegisterValues) => signUp(v.name, v.email, v.password, v.birthDate) });
   const [step, setStep] = useState(0);
-  const { control, handleSubmit, setError, trigger, getValues, formState } = useForm({
+  const { control, handleSubmit, setError, setFocus, trigger, getValues, formState } = useForm({
     resolver: zodResolver(registerForm),
-    defaultValues: { name: '', email: '', birthDate: '', password: '' },
+    defaultValues: { name: '', email: '', birthDate: '', password: '', confirm: '' },
   });
   const { field, title, subtitle } = STEPS[step];
   const last = step === STEPS.length - 1;
@@ -94,7 +94,7 @@ export default function RegisterScreen() {
       {field === 'name' ? (
         <>
           <FormField key="name" control={control} name="name" label="Nome" autoComplete="name" textContentType="name" autoFocus returnKeyType="next" onSubmitEditing={() => void next()} submitBehavior="submit" />
-          <Button title="Já tenho conta" variant="ghost" onPress={() => openLogin(campaign ? `/campaign/${campaign}` : undefined)} />
+          <Button title="Já tenho conta" variant="ghost" onPress={() => switchToLogin(campaign ? `/campaign/${campaign}` : undefined)} />
         </>
       ) : field === 'email' ? (
         <>
@@ -116,7 +116,7 @@ export default function RegisterScreen() {
             <Button
               title="Entrar com este email"
               variant="ghost"
-              onPress={() => openLogin(campaign ? `/campaign/${campaign}` : undefined, getValues('email').trim())}
+              onPress={() => switchToLogin(campaign ? `/campaign/${campaign}` : undefined, getValues('email').trim())}
             />
           ) : null}
         </>
@@ -128,7 +128,8 @@ export default function RegisterScreen() {
         )
       ) : (
         <>
-          <FormField key="password" control={control} name="password" label="Palavra-passe" secureTextEntry autoComplete="new-password" textContentType="newPassword" autoFocus onSubmitEditing={() => void next()} />
+          <FormField key="password" control={control} name="password" label="Palavra-passe" secureTextEntry autoComplete="new-password" textContentType="newPassword" autoFocus returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => setFocus('confirm')} />
+          <FormField key="confirm" control={control} name="confirm" label="Repete a palavra-passe" secureTextEntry autoComplete="new-password" textContentType="newPassword" onSubmitEditing={() => void next()} />
           <FormError>{formState.errors.root?.message}</FormError>
         </>
       )}

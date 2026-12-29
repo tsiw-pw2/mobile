@@ -13,10 +13,11 @@ function hasValidAge(iso: string): boolean {
   return age != null && age >= 0 && age <= 120;
 }
 
+// Vazia passa: no perfil é opcional e, ao criar conta, o "Escolhe a data" vem antes.
 const birthDate = z
   .string()
-  .refine(hasValidAge, { error: 'Data de nascimento inválida.', abort: true })
-  .refine((iso) => (ageFromBirthDate(iso) ?? 0) >= MIN_AGE, `Ainda não tens ${MIN_AGE} anos.`);
+  .refine((iso) => iso === '' || hasValidAge(iso), { error: 'Data de nascimento inválida.', abort: true })
+  .refine((iso) => iso === '' || (ageFromBirthDate(iso) ?? 0) >= MIN_AGE, `Ainda não tens ${MIN_AGE} anos.`);
 
 // --- Conta ---
 
@@ -32,12 +33,19 @@ export const resetForm = z.object({
   password: newPassword,
 });
 
-export const registerForm = z.object({
-  name: z.string().trim().min(2, 'Escreve o teu nome.').max(150, 'O nome é demasiado longo.'),
-  email,
-  birthDate: z.string().min(1, { error: 'Escolhe a data de nascimento.', abort: true }).pipe(birthDate),
-  password: newPassword,
-});
+export const registerForm = z
+  .object({
+    name: z.string().trim().min(2, 'Escreve o teu nome.').max(150, 'O nome é demasiado longo.'),
+    email,
+    birthDate: z.string().min(1, { error: 'Escolhe a data de nascimento.', abort: true }).pipe(birthDate),
+    password: newPassword,
+    confirm: z.string(),
+  })
+  .refine((v) => v.confirm === v.password, {
+    path: ['confirm'],
+    error: 'As palavras-passe não coincidem.',
+    when: () => true,
+  });
 
 export type RegisterValues = z.infer<typeof registerForm>;
 
@@ -51,7 +59,7 @@ export const profileForm = z.object({
       const digits = v.replace(/\D/g, '').length;
       return v === '' || (digits >= 9 && digits <= 15);
     }, 'O número tem de ter 9 algarismos.'),
-  birthDate: z.union([z.literal(''), birthDate]),
+  birthDate,
 });
 
 export const entityForm = z.object({
